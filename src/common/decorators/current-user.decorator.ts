@@ -5,7 +5,7 @@ import { IAuthUser } from '../types/auth-user.interface';
 // Populado pelo SupabaseAuthGuard após validação do JWT.
 export const CurrentUser = createParamDecorator(
   (_data: unknown, ctx: ExecutionContext): IAuthUser => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.user as IAuthUser;
+    const request = ctx.switchToHttp().getRequest<{ user: IAuthUser }>();
+    return request.user;
   },
 );

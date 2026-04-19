@@ -21,6 +21,11 @@ interface SupabaseJwtPayload extends JwtPayload {
   };
 }
 
+interface AuthenticatedRequest {
+  headers: { authorization?: string };
+  user: IAuthUser;
+}
+
 // Guard global de autenticação. Valida o JWT do Supabase localmente
 // usando SUPABASE_JWT_SECRET (sem chamada à rede).
 // Rotas marcadas com @Public() são dispensadas da validação.
@@ -40,7 +45,7 @@ export class SupabaseAuthGuard implements CanActivate {
       return true;
     }
 
-    const request = context.switchToHttp().getRequest();
+    const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const token = this.extractTokenFromHeader(request);
 
     if (!token) {
@@ -63,14 +68,13 @@ export class SupabaseAuthGuard implements CanActivate {
         payload.user_metadata?.name ??
         payload.email;
 
-      const user: IAuthUser = {
+      request.user = {
         id: payload.sub,
         email: payload.email,
         name,
         avatar_url: payload.user_metadata?.avatar_url ?? null,
       };
 
-      request.user = user;
       return true;
     } catch (error) {
       this.logger.warn(`Token inválido: ${(error as Error).message}`);

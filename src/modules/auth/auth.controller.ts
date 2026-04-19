@@ -1,7 +1,7 @@
 import { Controller, Get } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { IAuthUser } from '../../common/types/auth-user.interface';
+import type { IAuthUser } from '../../common/types/auth-user.interface';
 import { AuthResponseDto } from './dto/auth-response.dto';
 
 // Rota temporária — GET /auth/me será movida para GET /users/me na Etapa 03.
