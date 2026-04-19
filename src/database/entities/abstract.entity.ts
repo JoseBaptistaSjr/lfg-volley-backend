@@ -1,4 +1,8 @@
-import { CreateDateColumn, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
+import {
+  CreateDateColumn,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
+} from 'typeorm';
 
 // Entidade base para todas as entidades do projeto.
 // Fornece id UUID gerado pelo banco, created_at e updated_at gerenciados pelo TypeORM.

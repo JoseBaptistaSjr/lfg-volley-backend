@@ -36,4 +36,4 @@ async function bootstrap() {
   logger.log(`Health check: http://localhost:${port}/api/v1/health`);
 }
 
-bootstrap();
+void bootstrap();
