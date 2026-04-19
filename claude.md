@@ -277,6 +277,7 @@ Claude Code deve criar o `.env.example` mas NUNCA criar ou modificar o `.env` re
 - **Git**: Ao iniciar uma etapa, criar branch `feat/etapa-XX-descricao` a partir da main e fazer checkout. Não fazer push, merge ou qualquer outra operação git — o dev faz manualmente.
 - **Padrão de branch**: `feat/etapa-01-setup`, `feat/etapa-02-auth`, `feat/etapa-03-users`, etc.
 - **Banco de dados (CRÍTICO)**: Pode criar arquivos de migrations e seeds, mas NUNCA executá-los (nenhum comando `migration:run`, `seed:run`, etc.). TypeORM SEMPRE com `synchronize: false`. Quem executa migrations e seeds é o dev manualmente.
+- **API Requests**: Ao criar novos endpoints, adicionar os requests correspondentes no arquivo `api-requests.http` na raiz do projeto, organizados por etapa. Incluir variantes com e sem token quando o endpoint for protegido.
 
 ## Proibições Explícitas (Anti-patterns)
 

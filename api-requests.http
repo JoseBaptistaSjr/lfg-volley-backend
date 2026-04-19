@@ -1,0 +1,37 @@
+### ─── Variáveis ────────────────────────────────────────
+@baseUrl = http://localhost:3000/api/v1
+@token = COLAR_JWT_AQUI
+
+### ─── Obter JWT do Supabase (login com email/senha) ────
+# Pré-requisito: criar usuário no Supabase Dashboard
+# → Authentication → Users → Add user → Create new user
+# Preencher email e senha, colar abaixo.
+@supabaseUrl = COLAR_SUPABASE_URL_AQUI
+@supabaseKey = COLAR_ANON_KEY_AQUI
+
+POST {{supabaseUrl}}/auth/v1/token?grant_type=password
+apikey: {{supabaseKey}}
+Content-Type: application/json
+
+{
+  "email": "teste@lfgvolley.dev",
+  "password": "COLAR_SENHA_AQUI"
+}
+
+### ─── Etapa 01 ─────────────────────────────────────────
+
+### Health Check (público — não requer token)
+GET {{baseUrl}}/health
+
+### ─── Etapa 02 ─────────────────────────────────────────
+
+### Auth Me — sem token (espera 401)
+GET {{baseUrl}}/auth/me
+
+### Auth Me — token inválido (espera 401)
+GET {{baseUrl}}/auth/me
+Authorization: Bearer token-invalido
+
+### Auth Me — token válido (espera 200 + cria user no primeiro acesso)
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{token}}
