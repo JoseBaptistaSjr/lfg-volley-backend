@@ -5,8 +5,10 @@ import { AppService } from './app.service';
 export class AppController {
   constructor(private readonly appService: AppService) {}
 
-  @Get()
-  getHello(): string {
-    return this.appService.getHello();
+  // Health check — confirma que o servidor está respondendo.
+  // Não verifica conectividade com banco nesta versão.
+  @Get('health')
+  getHealth(): { status: string } {
+    return this.appService.getHealth();
   }
 }
