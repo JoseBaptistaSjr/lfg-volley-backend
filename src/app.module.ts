@@ -5,6 +5,9 @@ import { TypeOrmModuleOptions } from '@nestjs/typeorm';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
 import databaseConfig from './config/database.config';
+import supabaseConfig from './config/supabase.config';
+import { AuthModule } from './modules/auth/auth.module';
+import { SupabaseAuthGuard } from './common/guards/supabase-auth.guard';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 
@@ -14,7 +17,7 @@ import { AppService } from './app.service';
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: '.env',
-      load: [databaseConfig],
+      load: [databaseConfig, supabaseConfig],
     }),
 
     // TypeORM com configuração assíncrona para aguardar ConfigModule carregar
@@ -31,6 +34,7 @@ import { AppService } from './app.service';
         limit: 60,
       },
     ]),
+    AuthModule,
   ],
   controllers: [AppController],
   providers: [
@@ -39,6 +43,11 @@ import { AppService } from './app.service';
     {
       provide: APP_GUARD,
       useClass: ThrottlerGuard,
+    },
+    // SupabaseAuthGuard como segundo APP_GUARD — executa após ThrottlerGuard
+    {
+      provide: APP_GUARD,
+      useClass: SupabaseAuthGuard,
     },
   ],
 })
