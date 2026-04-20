@@ -1,9 +1,8 @@
 import { registerAs } from '@nestjs/config';
 import { createClient } from '@supabase/supabase-js';
 
-// Client Supabase para operações futuras (storage, realtime, etc.).
-// A validação de JWT nesta etapa é feita localmente via jsonwebtoken,
-// não via este client.
+// Client Supabase usado pelo SupabaseAuthGuard (supabase.auth.getUser())
+// e disponível para operações futuras (storage, realtime, etc.).
 export default registerAs('supabase', () => {
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_ANON_KEY;

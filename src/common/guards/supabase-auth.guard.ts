@@ -5,20 +5,17 @@ import {
   Logger,
   UnauthorizedException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
-import { verify, JwtPayload } from 'jsonwebtoken';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 import { IAuthUser } from '../types/auth-user.interface';
 
-// Payload esperado do JWT emitido pelo Supabase Auth.
-interface SupabaseJwtPayload extends JwtPayload {
-  sub: string;
-  email: string;
-  user_metadata?: {
-    full_name?: string;
-    name?: string;
-    avatar_url?: string;
-  };
+// Metadados opcionais do usuário retornados pelo Supabase Auth.
+interface SupabaseUserMetadata {
+  full_name?: string;
+  name?: string;
+  avatar_url?: string;
 }
 
 interface AuthenticatedRequest {
@@ -26,16 +23,19 @@ interface AuthenticatedRequest {
   user: IAuthUser;
 }
 
-// Guard global de autenticação. Valida o JWT do Supabase localmente
-// usando SUPABASE_JWT_SECRET (sem chamada à rede).
+// Guard global de autenticação. Valida o token via supabase.auth.getUser(),
+// conforme recomendação oficial para JWT Signing Keys assimétricas.
 // Rotas marcadas com @Public() são dispensadas da validação.
 @Injectable()
 export class SupabaseAuthGuard implements CanActivate {
   private readonly logger = new Logger(SupabaseAuthGuard.name);
 
-  constructor(private readonly reflector: Reflector) {}
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly configService: ConfigService,
+  ) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
       context.getHandler(),
       context.getClass(),
@@ -52,34 +52,28 @@ export class SupabaseAuthGuard implements CanActivate {
       throw new UnauthorizedException('Token de autenticação não fornecido');
     }
 
-    const secret = process.env.SUPABASE_JWT_SECRET;
-    if (!secret) {
-      this.logger.error('SUPABASE_JWT_SECRET não configurado');
-      throw new UnauthorizedException('Configuração de autenticação inválida');
-    }
+    const supabase =
+      this.configService.getOrThrow<SupabaseClient<any, any, any>>('supabase');
+    const { data, error } = await supabase.auth.getUser(token);
 
-    try {
-      const payload = verify(token, secret, {
-        algorithms: ['HS256'],
-      }) as SupabaseJwtPayload;
-
-      const name =
-        payload.user_metadata?.full_name ??
-        payload.user_metadata?.name ??
-        payload.email;
-
-      request.user = {
-        id: payload.sub,
-        email: payload.email,
-        name,
-        avatar_url: payload.user_metadata?.avatar_url ?? null,
-      };
-
-      return true;
-    } catch (error) {
-      this.logger.warn(`Token inválido: ${(error as Error).message}`);
+    if (error || !data.user) {
+      this.logger.warn(
+        `Token inválido: ${error?.message ?? 'usuário não encontrado'}`,
+      );
       throw new UnauthorizedException('Token inválido ou expirado');
     }
+
+    const metadata = data.user.user_metadata as SupabaseUserMetadata;
+    const email = data.user.email ?? '';
+
+    request.user = {
+      id: data.user.id,
+      email,
+      name: metadata.full_name ?? metadata.name ?? email,
+      avatar_url: metadata.avatar_url ?? null,
+    };
+
+    return true;
   }
 
   private extractTokenFromHeader(request: {
