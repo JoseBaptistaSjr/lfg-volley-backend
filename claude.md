@@ -230,7 +230,6 @@ DATABASE_URL=postgresql://user:pass@host:5432/dbname
 # Supabase Auth
 SUPABASE_URL=https://xxx.supabase.co
 SUPABASE_ANON_KEY=eyJ...
-SUPABASE_JWT_SECRET=super-secret
 
 # App
 NODE_ENV=development
