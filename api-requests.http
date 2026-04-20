@@ -1,13 +1,13 @@
 ### ─── Variáveis ────────────────────────────────────────
 @baseUrl = http://localhost:3000/api/v1
-@token = COLAR_JWT_AQUI
+@token = eyJhbGciOiJFUzI1NiIsImtpZCI6IjZiNmI5YmYxLTM1NmUtNGZkYy05NzkyLTY2ZmJiMDEwNjk0ZSIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2Vqb3N2c3lqeXd5c2Z3c2ZvcGltLnN1cGFiYXNlLmNvL2F1dGgvdjEiLCJzdWIiOiIzNjMxOTA1YS1iNTc0LTRlYmMtYTAyNS02ZjNjNmEwNzhlNDAiLCJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzc2NjQ4OTkxLCJpYXQiOjE3NzY2NDUzOTEsImVtYWlsIjoidGVzdGVAbGZndm9sbGV5LmRldiIsInBob25lIjoiIiwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiZW1haWwiLCJwcm92aWRlcnMiOlsiZW1haWwiXX0sInVzZXJfbWV0YWRhdGEiOnsiZW1haWxfdmVyaWZpZWQiOnRydWV9LCJyb2xlIjoiYXV0aGVudGljYXRlZCIsImFhbCI6ImFhbDEiLCJhbXIiOlt7Im1ldGhvZCI6InBhc3N3b3JkIiwidGltZXN0YW1wIjoxNzc2NjQ1MzkxfV0sInNlc3Npb25faWQiOiJkYTg2YzhiZS0wZjVlLTRlMmQtOWM2Yy0yODkzY2U5NmQ1YTciLCJpc19hbm9ueW1vdXMiOmZhbHNlfQ.p4W7b921075MUhBMpjZLs7bk9M4KIp5oc5Ysr4kPcFDmrdVWtl6XtpTcUl-z0daNDLJLrXa2voGmh5Cd_SdWmA
 
 ### ─── Obter JWT do Supabase (login com email/senha) ────
 # Pré-requisito: criar usuário no Supabase Dashboard
 # → Authentication → Users → Add user → Create new user
 # Preencher email e senha, colar abaixo.
-@supabaseUrl = COLAR_SUPABASE_URL_AQUI
-@supabaseKey = COLAR_ANON_KEY_AQUI
+@supabaseUrl = https://ejosvsyjywysfwsfopim.supabase.co
+@supabaseKey = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVqb3N2c3lqeXd5c2Z3c2ZvcGltIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY2MTk2ODQsImV4cCI6MjA5MjE5NTY4NH0.8SP-PS_jbaQDTx4IdZU-ejv-qORIJG5ItCM15rI1k6E
 
 POST {{supabaseUrl}}/auth/v1/token?grant_type=password
 apikey: {{supabaseKey}}
@@ -15,7 +15,7 @@ Content-Type: application/json
 
 {
   "email": "teste@lfgvolley.dev",
-  "password": "COLAR_SENHA_AQUI"
+  "password": "Senha123!"
 }
 
 ### ─── Etapa 01 ─────────────────────────────────────────
