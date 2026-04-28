@@ -1,3 +1,8 @@
+import { setDefaultResultOrder } from 'node:dns';
+// No Linux, hostnames com IPv4 e IPv6 preferem IPv6 por padrão (RFC 6724).
+// Forçar IPv4 evita ENETUNREACH em redes sem rota para o endereço IPv6 do Supabase.
+setDefaultResultOrder('ipv4first');
+
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import helmet from 'helmet';
