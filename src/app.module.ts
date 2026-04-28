@@ -3,11 +3,12 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { TypeOrmModuleOptions } from '@nestjs/typeorm';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import databaseConfig from './config/database.config';
 import supabaseConfig from './config/supabase.config';
-import { AuthModule } from './modules/auth/auth.module';
+import { UsersModule } from './modules/users/users.module';
 import { SupabaseAuthGuard } from './common/guards/supabase-auth.guard';
+import { TransformResponseInterceptor } from './common/interceptors/transform-response.interceptor';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 
@@ -34,7 +35,7 @@ import { AppService } from './app.service';
         limit: 60,
       },
     ]),
-    AuthModule,
+    UsersModule,
   ],
   controllers: [AppController],
   providers: [
@@ -48,6 +49,11 @@ import { AppService } from './app.service';
     {
       provide: APP_GUARD,
       useClass: SupabaseAuthGuard,
+    },
+    // TransformResponseInterceptor wrapa todas as respostas de sucesso em { data: ... }
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: TransformResponseInterceptor,
     },
   ],
 })
