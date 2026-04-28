@@ -1,22 +1,33 @@
 ### Variáveis globais
-# Substituir @token pelo JWT obtido via Supabase Auth
-# Como obter: POST {{baseUrl}}/../../supabase-url/auth/v1/token?grant_type=password
-# Ver instrução completa no README ou no critério de pronto da Etapa 02
+# Como obter o JWT:
+#   curl -s -X POST "<SUPABASE_URL>/auth/v1/token?grant_type=password" \
+#     -H "apikey: <SUPABASE_ANON_KEY>" \
+#     -H "Content-Type: application/json" \
+#     -d '{"email":"<EMAIL>","password":"<SENHA>"}' \
+#     | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4
 
 @baseUrl = http://localhost:3000/api/v1
 @token = SEU_JWT_AQUI
 
-### 1. Health check (público — sem token)
+# ==============================================================================
+# ETAPA 01 — Setup
+# ==============================================================================
+
+### Health check (público — sem token)
 GET {{baseUrl}}/health
 
-### 2. GET /users/me — sem token (deve retornar 401)
+# ==============================================================================
+# ETAPA 03 — Módulo Users
+# ==============================================================================
+
+### GET /users/me — sem token (deve retornar 401)
 GET {{baseUrl}}/users/me
 
-### 3. GET /users/me — com token (deve retornar 200 + dados do usuário)
+### GET /users/me — com token (deve retornar 200 + dados do usuário)
 GET {{baseUrl}}/users/me
 Authorization: Bearer {{token}}
 
-### 4. PATCH /users/me — atualização válida
+### PATCH /users/me — atualização válida (deve retornar 200)
 PATCH {{baseUrl}}/users/me
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -28,7 +39,7 @@ Content-Type: application/json
   "positions": ["setter", "libero"]
 }
 
-### 5. PATCH /users/me — body inválido (deve retornar 400)
+### PATCH /users/me — body inválido (deve retornar 400)
 PATCH {{baseUrl}}/users/me
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -36,4 +47,13 @@ Content-Type: application/json
 {
   "self_level": "EXPERT",
   "positions": ["invalido"]
+}
+
+### PATCH /users/me — atualização parcial (apenas name, city deve persistir)
+PATCH {{baseUrl}}/users/me
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Nome Atualizado"
 }
