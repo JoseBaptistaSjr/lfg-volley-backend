@@ -22,5 +22,7 @@ export default registerAs(
         : false,
     retryAttempts: 3,
     retryDelay: 3000,
+    // Força IPv4 — evita ENETUNREACH em redes sem rota IPv6 para o Supabase
+    extra: { family: 4 },
   }),
 );
