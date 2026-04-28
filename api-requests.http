@@ -1,7 +1,7 @@
 ### Variáveis globais
 @baseUrl = http://localhost:3000/api/v1
 @supabaseUrl = https://ejosvsyjywysfwsfopim.supabase.co
-@token = SEU_JWT_AQUI
+@token = eyJhbGciOiJFUzI1NiIsImtpZCI6IjZiNmI5YmYxLTM1NmUtNGZkYy05NzkyLTY2ZmJiMDEwNjk0ZSIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2Vqb3N2c3lqeXd5c2Z3c2ZvcGltLnN1cGFiYXNlLmNvL2F1dGgvdjEiLCJzdWIiOiIyMGM1ODgzMC04ZTkxLTRkYmQtOTI4NC1kZDBjMmRiZWE3NzgiLCJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzc3NDA4MTUyLCJpYXQiOjE3Nzc0MDQ1NTIsImVtYWlsIjoidGVzdGVyQHZvbGV5LmNvbSIsInBob25lIjoiIiwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiZW1haWwiLCJwcm92aWRlcnMiOlsiZW1haWwiXX0sInVzZXJfbWV0YWRhdGEiOnsiZW1haWxfdmVyaWZpZWQiOnRydWV9LCJyb2xlIjoiYXV0aGVudGljYXRlZCIsImFhbCI6ImFhbDEiLCJhbXIiOlt7Im1ldGhvZCI6InBhc3N3b3JkIiwidGltZXN0YW1wIjoxNzc3NDA0NTUyfV0sInNlc3Npb25faWQiOiIxMjA5MzY5OS1jNTA5LTQ4OGYtODNjYi01YWFhMWIxY2ZmMDMiLCJpc19hbm9ueW1vdXMiOmZhbHNlfQ.ABscV3zgHW4FqtNCNElcYCdhvu38HEXtWY5guIxpOr-_gBRGgiAl31rRjQbKInqzxN0vPwG6xGXpM9hNpDWzgw
 
 # ==============================================================================
 # ETAPA 01 — Setup
@@ -22,8 +22,8 @@ apikey: {{$dotenv SUPABASE_ANON_KEY}}
 Content-Type: application/json
 
 {
-  "email": "SEU_EMAIL_AQUI",
-  "password": "SUA_SENHA_AQUI"
+  "email": "tester@voley.com",
+  "password": "teste123"
 }
 
 ### Verificar token via Supabase (debug — confirma que o JWT é válido)
@@ -60,8 +60,8 @@ Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "self_level": "EXPERT",
-  "positions": ["invalido"]
+  "self_level": "ADVANCED",
+  "positions": ["hitter"]
 }
 
 ### PATCH /users/me — atualização parcial (apenas name, city deve persistir)
