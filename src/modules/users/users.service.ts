@@ -66,10 +66,7 @@ export class UsersService {
   // Lança NotFoundException se o usuário não existir no banco.
   // Object.assign ignora campos undefined — campos não enviados no PATCH
   // não sobrescrevem os valores existentes.
-  async updateMe(
-    userId: string,
-    dto: UpdateUserDto,
-  ): Promise<UserResponseDto> {
+  async updateMe(userId: string, dto: UpdateUserDto): Promise<UserResponseDto> {
     const user = await this.userRepository.findOne({
       where: { id: userId },
     });

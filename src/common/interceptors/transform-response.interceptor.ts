@@ -22,9 +22,10 @@ interface PaginatedResponse<T> {
 // Respostas de erro (exceções HTTP) NÃO são afetadas por este interceptor.
 // Respostas paginadas (com chave 'meta') são wrapadas como { data: [...], meta: {...} }.
 @Injectable()
-export class TransformResponseInterceptor<T>
-  implements NestInterceptor<T, { data: T } | { data: T[]; meta: unknown }>
-{
+export class TransformResponseInterceptor<T> implements NestInterceptor<
+  T,
+  { data: T } | { data: T[]; meta: unknown }
+> {
   intercept(
     _context: ExecutionContext,
     next: CallHandler,
@@ -38,8 +39,8 @@ export class TransformResponseInterceptor<T>
           'meta' in response &&
           'data' in response
         ) {
-          const paginated = response as PaginatedResponse<T[keyof T]>;
-          return { data: paginated.data, meta: paginated.meta };
+          const paginated = response as PaginatedResponse<any>;
+          return { data: paginated.data as T[], meta: paginated.meta };
         }
 
         return { data: response };

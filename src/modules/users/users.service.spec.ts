@@ -64,10 +64,13 @@ describe('UsersService', () => {
 
       const result = await service.findOrCreate(makeAuthUser());
 
+      // eslint-disable-next-line @typescript-eslint/unbound-method
       expect(userRepository.findOne).toHaveBeenCalledWith({
         where: { id: 'uuid-test-123' },
       });
+      // eslint-disable-next-line @typescript-eslint/unbound-method
       expect(userRepository.create).not.toHaveBeenCalled();
+      // eslint-disable-next-line @typescript-eslint/unbound-method
       expect(userRepository.save).not.toHaveBeenCalled();
       expect(result.id).toBe('uuid-test-123');
       expect(result.email).toBe('jogador@teste.com');
@@ -81,12 +84,14 @@ describe('UsersService', () => {
 
       const result = await service.findOrCreate(makeAuthUser());
 
+      // eslint-disable-next-line @typescript-eslint/unbound-method
       expect(userRepository.create).toHaveBeenCalledWith({
         id: 'uuid-test-123',
         email: 'jogador@teste.com',
         name: 'Jogador Teste',
         avatar_url: null,
       });
+      // eslint-disable-next-line @typescript-eslint/unbound-method
       expect(userRepository.save).toHaveBeenCalled();
       expect(result.id).toBe('uuid-test-123');
     });
@@ -127,6 +132,7 @@ describe('UsersService', () => {
 
       const result = await service.updateMe('uuid-test-123', dto);
 
+      // eslint-disable-next-line @typescript-eslint/unbound-method
       expect(userRepository.save).toHaveBeenCalled();
       expect(result.id).toBe('uuid-test-123');
     });
