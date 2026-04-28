@@ -1,0 +1,34 @@
+import {
+  IsArray,
+  IsEnum,
+  IsOptional,
+  IsString,
+  MinLength,
+} from 'class-validator';
+import {
+  PlayerLevel,
+  PlayerPosition,
+} from '../../../common/types/enums/user.enums';
+
+// DTO para PATCH /users/me.
+// Todos os campos são opcionais — o usuário pode atualizar apenas o que desejar.
+// no_show_count NÃO está aqui — não pode ser alterado pelo próprio usuário.
+export class UpdateUserDto {
+  @IsString()
+  @MinLength(1)
+  @IsOptional()
+  name?: string;
+
+  @IsString()
+  @IsOptional()
+  city?: string;
+
+  @IsEnum(PlayerLevel)
+  @IsOptional()
+  self_level?: PlayerLevel;
+
+  @IsArray()
+  @IsEnum(PlayerPosition, { each: true })
+  @IsOptional()
+  positions?: PlayerPosition[];
+}
