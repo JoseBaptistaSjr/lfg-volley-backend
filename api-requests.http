@@ -1,12 +1,6 @@
 ### Variáveis globais
-# Como obter o JWT:
-#   curl -s -X POST "<SUPABASE_URL>/auth/v1/token?grant_type=password" \
-#     -H "apikey: <SUPABASE_ANON_KEY>" \
-#     -H "Content-Type: application/json" \
-#     -d '{"email":"<EMAIL>","password":"<SENHA>"}' \
-#     | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4
-
 @baseUrl = http://localhost:3000/api/v1
+@supabaseUrl = https://ejosvsyjywysfwsfopim.supabase.co
 @token = SEU_JWT_AQUI
 
 # ==============================================================================
@@ -15,6 +9,27 @@
 
 ### Health check (público — sem token)
 GET {{baseUrl}}/health
+
+# ==============================================================================
+# ETAPA 02 — Auth (Supabase)
+# Nota: GET /auth/me foi removido na Etapa 03 e substituído por GET /users/me.
+# ==============================================================================
+
+### Obter JWT via email/senha (usuário de teste criado no Supabase Dashboard)
+# Copie o access_token da resposta e cole em @token acima
+POST {{supabaseUrl}}/auth/v1/token?grant_type=password
+apikey: {{$dotenv SUPABASE_ANON_KEY}}
+Content-Type: application/json
+
+{
+  "email": "SEU_EMAIL_AQUI",
+  "password": "SUA_SENHA_AQUI"
+}
+
+### Verificar token via Supabase (debug — confirma que o JWT é válido)
+GET {{supabaseUrl}}/auth/v1/user
+apikey: {{$dotenv SUPABASE_ANON_KEY}}
+Authorization: Bearer {{token}}
 
 # ==============================================================================
 # ETAPA 03 — Módulo Users
