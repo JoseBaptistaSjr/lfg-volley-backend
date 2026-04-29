@@ -1,0 +1,80 @@
+import { Expose, Type } from 'class-transformer';
+
+// Sub-DTO do organizador — expõe apenas dados públicos, sem email
+class OrganizerDto {
+  @Expose()
+  id: string;
+
+  @Expose()
+  name: string;
+
+  @Expose()
+  avatar_url: string | null;
+}
+
+// DTO de resposta para endpoints de partida.
+// Nunca retornar a entity Match diretamente.
+export class MatchResponseDto {
+  @Expose()
+  id: string;
+
+  @Expose()
+  @Type(() => OrganizerDto)
+  organizer: OrganizerDto;
+
+  @Expose()
+  title: string | null;
+
+  @Expose()
+  modality: string;
+
+  @Expose()
+  location_name: string;
+
+  @Expose()
+  location_address: string;
+
+  @Expose()
+  location_url: string | null;
+
+  @Expose()
+  latitude: number;
+
+  @Expose()
+  longitude: number;
+
+  @Expose()
+  scheduled_at: Date;
+
+  @Expose()
+  min_players: number;
+
+  @Expose()
+  max_players: number;
+
+  @Expose()
+  level_filter: string | null;
+
+  @Expose()
+  cost_per_player: number | null;
+
+  // pix_key exposto aqui — filtrar no service para CONFIRMED apenas quando
+  // o módulo MatchPlayers for implementado na Etapa 05
+  @Expose()
+  pix_key: string | null;
+
+  @Expose()
+  whatsapp_group_url: string | null;
+
+  @Expose()
+  confirmation_deadline: Date;
+
+  @Expose()
+  cancel_deadline_hours: number;
+
+  @Expose()
+  status: string;
+
+  @Expose()
+  created_at: Date;
+}
