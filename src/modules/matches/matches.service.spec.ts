@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { MatchesService } from './matches.service';
 import { Match } from '../../database/entities/match.entity';
+import { MatchPlayer } from '../../database/entities/match-player.entity';
 import { MatchStatus, Modality } from '../../common/types/enums/match.enums';
 import { CreateMatchDto } from './dto/create-match.dto';
 import { UpdateMatchDto } from './dto/update-match.dto';
@@ -69,10 +70,22 @@ describe('MatchesService', () => {
       createQueryBuilder: jest.fn().mockReturnValue(mockQueryBuilder),
     };
 
+    // Mock do MatchPlayerRepository injetado no MatchesService para confirmed_count
+    const matchPlayerRepository = {
+      count: jest.fn().mockResolvedValue(0),
+      manager: {
+        query: jest.fn().mockResolvedValue([]),
+      },
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         MatchesService,
         { provide: getRepositoryToken(Match), useValue: matchRepository },
+        {
+          provide: getRepositoryToken(MatchPlayer),
+          useValue: matchPlayerRepository,
+        },
       ],
     }).compile();
 

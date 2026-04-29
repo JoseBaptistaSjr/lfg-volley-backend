@@ -42,9 +42,7 @@ const makeMatch = (overrides: Partial<Match> = {}): Match =>
     ...overrides,
   }) as Match;
 
-const makeMatchPlayer = (
-  overrides: Partial<MatchPlayer> = {},
-): MatchPlayer =>
+const makeMatchPlayer = (overrides: Partial<MatchPlayer> = {}): MatchPlayer =>
   ({
     id: MP_ID,
     match_id: MATCH_ID,
@@ -125,8 +123,8 @@ describe('MatchPlayersService', () => {
   describe('join', () => {
     it('deve entrar como CONFIRMED quando há vaga', async () => {
       mockManager.findOne
-        .mockResolvedValueOnce(makeMatch())    // lock do match
-        .mockResolvedValueOnce(null);          // match_player existente
+        .mockResolvedValueOnce(makeMatch()) // lock do match
+        .mockResolvedValueOnce(null); // match_player existente
       mockManager.count.mockResolvedValue(10); // 10 confirmados < max 14
       mockManager.create.mockReturnValue(makeMatchPlayer());
       mockManager.save.mockResolvedValue(makeMatchPlayer());
@@ -142,8 +140,8 @@ describe('MatchPlayersService', () => {
 
     it('deve entrar como WAITLIST quando partida está lotada', async () => {
       mockManager.findOne
-        .mockResolvedValueOnce(makeMatch())    // lock do match
-        .mockResolvedValueOnce(null);          // match_player existente
+        .mockResolvedValueOnce(makeMatch()) // lock do match
+        .mockResolvedValueOnce(null); // match_player existente
       mockManager.count.mockResolvedValue(14); // 14 = max_players
       mockManager.query.mockResolvedValue([{ next: '1' }]);
       mockManager.create.mockReturnValue(
@@ -219,7 +217,9 @@ describe('MatchPlayersService', () => {
     it('deve atualizar match para CONFIRMED ao atingir min_players', async () => {
       // 11 confirmados, min=12 → ao entrar o 12º deve transitar para CONFIRMED
       mockManager.findOne
-        .mockResolvedValueOnce(makeMatch({ min_players: 12, status: MatchStatus.OPEN }))
+        .mockResolvedValueOnce(
+          makeMatch({ min_players: 12, status: MatchStatus.OPEN }),
+        )
         .mockResolvedValueOnce(null);
       mockManager.count.mockResolvedValue(11); // count antes = 11, +1 = 12 = min
       mockManager.create.mockReturnValue(makeMatchPlayer());
@@ -228,11 +228,9 @@ describe('MatchPlayersService', () => {
 
       await service.join(MATCH_ID, USER_ID);
 
-      expect(mockManager.update).toHaveBeenCalledWith(
-        Match,
-        MATCH_ID,
-        { status: MatchStatus.CONFIRMED },
-      );
+      expect(mockManager.update).toHaveBeenCalledWith(Match, MATCH_ID, {
+        status: MatchStatus.CONFIRMED,
+      });
     });
 
     it('deve fazer rollback em caso de erro inesperado', async () => {
@@ -254,11 +252,13 @@ describe('MatchPlayersService', () => {
       });
       mockManager.findOne
         .mockResolvedValueOnce(makeMatch({ status: MatchStatus.CONFIRMED }))
-        .mockResolvedValueOnce(makeMatchPlayer())    // match_player do user
-        .mockResolvedValueOnce(waitlisted);           // próximo da waitlist
-      mockManager.save.mockResolvedValue(makeMatchPlayer({
-        status: MatchPlayerStatus.CANCELLED,
-      }));
+        .mockResolvedValueOnce(makeMatchPlayer()) // match_player do user
+        .mockResolvedValueOnce(waitlisted); // próximo da waitlist
+      mockManager.save.mockResolvedValue(
+        makeMatchPlayer({
+          status: MatchPlayerStatus.CANCELLED,
+        }),
+      );
       mockManager.count.mockResolvedValue(12); // ainda acima do mínimo após saída
       mockMatchPlayerRepo.findOne.mockResolvedValue(
         makeMatchPlayer({ status: MatchPlayerStatus.CANCELLED }),
@@ -275,9 +275,11 @@ describe('MatchPlayersService', () => {
         .mockResolvedValueOnce(makeMatch({ status: MatchStatus.CONFIRMED }))
         .mockResolvedValueOnce(makeMatchPlayer())
         .mockResolvedValueOnce(null); // sem waitlist
-      mockManager.save.mockResolvedValue(makeMatchPlayer({
-        status: MatchPlayerStatus.CANCELLED,
-      }));
+      mockManager.save.mockResolvedValue(
+        makeMatchPlayer({
+          status: MatchPlayerStatus.CANCELLED,
+        }),
+      );
       mockManager.count.mockResolvedValue(12); // acima do mínimo (12)
       mockMatchPlayerRepo.findOne.mockResolvedValue(
         makeMatchPlayer({ status: MatchPlayerStatus.CANCELLED }),
@@ -318,11 +320,9 @@ describe('MatchPlayersService', () => {
 
       await service.leave(MATCH_ID, USER_ID);
 
-      expect(mockManager.update).toHaveBeenCalledWith(
-        Match,
-        MATCH_ID,
-        { status: MatchStatus.OPEN },
-      );
+      expect(mockManager.update).toHaveBeenCalledWith(Match, MATCH_ID, {
+        status: MatchStatus.OPEN,
+      });
     });
 
     it('deve lançar NotFoundException se não está inscrito', async () => {
@@ -389,7 +389,9 @@ describe('MatchPlayersService', () => {
 
       const result = await service.listPlayers(MATCH_ID);
 
-      // Verificar que andWhere foi chamado com os statuses corretos
+      // Verificar que andWhere foi chamado com os statuses corretos.
+      // expect.objectContaining e expect.arrayContaining retornam `any` — supressão necessária.
+      /* eslint-disable @typescript-eslint/no-unsafe-assignment */
       expect(mockQb.andWhere).toHaveBeenCalledWith(
         expect.stringContaining('status IN'),
         expect.objectContaining({
@@ -399,6 +401,7 @@ describe('MatchPlayersService', () => {
           ]),
         }),
       );
+      /* eslint-enable @typescript-eslint/no-unsafe-assignment */
       expect(result).toHaveLength(0);
     });
   });
