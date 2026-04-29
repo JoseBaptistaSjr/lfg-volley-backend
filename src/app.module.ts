@@ -3,13 +3,14 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { TypeOrmModuleOptions } from '@nestjs/typeorm';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
-import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import databaseConfig from './config/database.config';
 import supabaseConfig from './config/supabase.config';
 import { UsersModule } from './modules/users/users.module';
 import { MatchesModule } from './modules/matches/matches.module';
 import { SupabaseAuthGuard } from './common/guards/supabase-auth.guard';
 import { TransformResponseInterceptor } from './common/interceptors/transform-response.interceptor';
+import { GlobalExceptionFilter } from './common/filters/http-exception.filter';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 
@@ -42,6 +43,11 @@ import { AppService } from './app.service';
   controllers: [AppController],
   providers: [
     AppService,
+    // GlobalExceptionFilter garante que erros inesperados nunca exponham stack traces
+    {
+      provide: APP_FILTER,
+      useClass: GlobalExceptionFilter,
+    },
     // ThrottlerGuard aplicado globalmente via APP_GUARD — atinge todos os endpoints
     {
       provide: APP_GUARD,

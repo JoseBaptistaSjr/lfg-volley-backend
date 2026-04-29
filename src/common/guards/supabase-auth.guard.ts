@@ -52,8 +52,9 @@ export class SupabaseAuthGuard implements CanActivate {
       throw new UnauthorizedException('Token de autenticação não fornecido');
     }
 
-    const supabase =
-      this.configService.getOrThrow<SupabaseClient<any, any, any>>('supabase');
+    // SupabaseClient requer tipo Database gerado pelo CLI — sem geração de tipos,
+    // any é inevitável nos generics. Aceitável enquanto não houver schema tipado.
+    const supabase = this.configService.getOrThrow<SupabaseClient>('supabase');
     const { data, error } = await supabase.auth.getUser(token);
 
     if (error || !data.user) {

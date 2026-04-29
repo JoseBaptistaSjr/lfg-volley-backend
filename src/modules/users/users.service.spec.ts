@@ -97,26 +97,6 @@ describe('UsersService', () => {
     });
   });
 
-  describe('getMe', () => {
-    it('deve retornar dados do usuário existente', async () => {
-      const user = makeUserEntity();
-      userRepository.findOne.mockResolvedValue(user);
-
-      const result = await service.getMe('uuid-test-123');
-
-      expect(result.id).toBe('uuid-test-123');
-      expect(result.email).toBe('jogador@teste.com');
-    });
-
-    it('deve lançar NotFoundException se usuário não existir', async () => {
-      userRepository.findOne.mockResolvedValue(null);
-
-      await expect(service.getMe('uuid-inexistente')).rejects.toThrow(
-        NotFoundException,
-      );
-    });
-  });
-
   describe('updateMe', () => {
     it('deve atualizar e retornar o usuário com os novos dados', async () => {
       const user = makeUserEntity();

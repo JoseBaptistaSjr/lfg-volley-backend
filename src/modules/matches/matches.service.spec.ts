@@ -27,14 +27,14 @@ const makeMatch = (overrides: Partial<Match> = {}): Match =>
     location_url: null,
     latitude: -23.5505,
     longitude: -46.6333,
-    scheduled_at: new Date('2025-12-01T10:00:00Z'),
+    scheduled_at: new Date('2099-12-01T10:00:00Z'),
     min_players: 12,
     max_players: 14,
     level_filter: null,
     cost_per_player: null,
     pix_key: null,
     whatsapp_group_url: null,
-    confirmation_deadline: new Date('2025-11-30T10:00:00Z'),
+    confirmation_deadline: new Date('2099-11-30T10:00:00Z'),
     cancel_deadline_hours: 2,
     status: MatchStatus.OPEN,
     created_at: new Date('2025-01-01'),
@@ -88,10 +88,10 @@ describe('MatchesService', () => {
       location_address: 'Rua Exemplo, 100',
       latitude: -23.5505,
       longitude: -46.6333,
-      scheduled_at: '2025-12-01T10:00:00Z',
+      scheduled_at: '2099-12-01T10:00:00Z',
       min_players: 12,
       max_players: 14,
-      confirmation_deadline: '2025-11-30T10:00:00Z',
+      confirmation_deadline: '2099-11-30T10:00:00Z',
     };
 
     it('deve criar partida com status OPEN e retornar DTO', async () => {
@@ -120,6 +120,26 @@ describe('MatchesService', () => {
           ...createDto,
           min_players: 12,
           max_players: 10,
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('deve lançar BadRequestException se scheduled_at está no passado', async () => {
+      await expect(
+        service.create(ORGANIZER_ID, {
+          ...createDto,
+          scheduled_at: '2020-01-01T10:00:00Z',
+          confirmation_deadline: '2019-12-31T10:00:00Z',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('deve lançar BadRequestException se confirmation_deadline >= scheduled_at', async () => {
+      await expect(
+        service.create(ORGANIZER_ID, {
+          ...createDto,
+          scheduled_at: '2099-12-01T10:00:00Z',
+          confirmation_deadline: '2099-12-01T10:00:00Z',
         }),
       ).rejects.toThrow(BadRequestException);
     });
@@ -217,6 +237,28 @@ describe('MatchesService', () => {
 
       await expect(
         service.update(MATCH_ID, ORGANIZER_ID, updateDto),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('deve lançar BadRequestException se scheduled_at atualizado fica no passado', async () => {
+      matchRepository.findOne.mockResolvedValue(makeMatch());
+
+      await expect(
+        service.update(MATCH_ID, ORGANIZER_ID, {
+          scheduled_at: '2020-01-01T10:00:00Z',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('deve lançar BadRequestException se confirmation_deadline >= scheduled_at existente', async () => {
+      // A partida existente tem scheduled_at '2099-12-01T10:00:00Z'
+      // Atualizar só o deadline para depois da partida é inválido
+      matchRepository.findOne.mockResolvedValue(makeMatch());
+
+      await expect(
+        service.update(MATCH_ID, ORGANIZER_ID, {
+          confirmation_deadline: '2099-12-02T10:00:00Z',
+        }),
       ).rejects.toThrow(BadRequestException);
     });
   });

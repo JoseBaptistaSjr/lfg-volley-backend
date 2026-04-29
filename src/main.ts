@@ -10,9 +10,15 @@ async function bootstrap() {
   // Headers de segurança HTTP
   app.use(helmet());
 
-  // CORS: aberto em desenvolvimento, restrito em produção
+  // CORS: aberto em desenvolvimento, restrito em produção.
+  // Em produção, defina ALLOWED_ORIGINS com origens separadas por vírgula.
+  // App mobile não precisa de CORS, mas web admin ou testes via browser precisam.
+  const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(',').map((o) =>
+    o.trim(),
+  );
   app.enableCors({
-    origin: process.env.NODE_ENV === 'production' ? [] : '*',
+    origin:
+      process.env.NODE_ENV === 'production' ? (allowedOrigins ?? []) : '*',
   });
 
   // Prefixo global da API — todos os endpoints terão /api/v1/ como base

@@ -9,6 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { plainToInstance } from 'class-transformer';
 import { Match } from '../../database/entities/match.entity';
+import { User } from '../../database/entities/user.entity';
 import { MatchStatus, Modality } from '../../common/types/enums/match.enums';
 import { CreateMatchDto } from './dto/create-match.dto';
 import { UpdateMatchDto } from './dto/update-match.dto';
@@ -53,6 +54,28 @@ export class MatchesService {
     }
   }
 
+  // Valida que scheduled_at é uma data futura.
+  // Chamado ao criar uma partida e ao atualizar explicitamente o campo.
+  private validateScheduledAtInFuture(scheduledAt: string): void {
+    if (new Date(scheduledAt) <= new Date()) {
+      throw new BadRequestException('scheduled_at deve ser uma data futura');
+    }
+  }
+
+  // Valida que confirmation_deadline é anterior a scheduled_at.
+  // Chamado quando qualquer um dos dois campos é atualizado —
+  // usa o valor efetivo (novo ou existente no banco) de cada campo.
+  private validateDeadlineBeforeScheduled(
+    deadline: string,
+    scheduledAt: string,
+  ): void {
+    if (new Date(deadline) >= new Date(scheduledAt)) {
+      throw new BadRequestException(
+        'confirmation_deadline deve ser anterior a scheduled_at',
+      );
+    }
+  }
+
   private toDto(match: Match): MatchResponseDto {
     return plainToInstance(MatchResponseDto, match, {
       excludeExtraneousValues: true,
@@ -63,12 +86,17 @@ export class MatchesService {
   // O organizador é o usuário autenticado.
   async create(userId: string, dto: CreateMatchDto): Promise<MatchResponseDto> {
     this.validatePlayerCounts(dto.modality, dto.min_players, dto.max_players);
+    this.validateScheduledAtInFuture(dto.scheduled_at);
+    this.validateDeadlineBeforeScheduled(
+      dto.confirmation_deadline,
+      dto.scheduled_at,
+    );
 
     const match = this.matchRepository.create({
       ...dto,
       scheduled_at: new Date(dto.scheduled_at),
       confirmation_deadline: new Date(dto.confirmation_deadline),
-      organizer: { id: userId } as never,
+      organizer: { id: userId } as User,
       status: MatchStatus.OPEN,
     });
 
@@ -168,6 +196,19 @@ export class MatchesService {
     if (match.status !== MatchStatus.OPEN) {
       throw new BadRequestException(
         'Apenas partidas com status OPEN podem ser atualizadas',
+      );
+    }
+
+    // "Data futura" só é validada quando o campo é explicitamente atualizado.
+    // Cross-field (deadline < scheduled) é sempre validado quando qualquer
+    // dos dois muda, cruzando com o valor efetivo (novo ou existente no banco).
+    if (dto.scheduled_at) {
+      this.validateScheduledAtInFuture(dto.scheduled_at);
+    }
+    if (dto.scheduled_at || dto.confirmation_deadline) {
+      this.validateDeadlineBeforeScheduled(
+        dto.confirmation_deadline ?? match.confirmation_deadline.toISOString(),
+        dto.scheduled_at ?? match.scheduled_at.toISOString(),
       );
     }
 

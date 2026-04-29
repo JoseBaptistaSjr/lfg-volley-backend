@@ -46,22 +46,6 @@ export class UsersService {
     });
   }
 
-  // Retorna os dados do usuário pelo id.
-  // Lança NotFoundException se o usuário não existir no banco.
-  async getMe(userId: string): Promise<UserResponseDto> {
-    const user = await this.userRepository.findOne({
-      where: { id: userId },
-    });
-
-    if (!user) {
-      throw new NotFoundException('Usuário não encontrado');
-    }
-
-    return plainToInstance(UserResponseDto, user, {
-      excludeExtraneousValues: true,
-    });
-  }
-
   // Atualiza os campos do perfil do usuário autenticado.
   // Lança NotFoundException se o usuário não existir no banco.
   // Object.assign ignora campos undefined — campos não enviados no PATCH

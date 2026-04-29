@@ -58,12 +58,10 @@ export class MatchResponseDto {
   @Expose()
   cost_per_player: number | null;
 
-  // pix_key exposto aqui — filtrar no service para CONFIRMED apenas quando
-  // o módulo MatchPlayers for implementado na Etapa 05
-  @Expose()
+  // pix_key e whatsapp_group_url omitidos intencionalmente do @Expose().
+  // Devem ser visíveis apenas para jogadores com status CONFIRMED.
+  // Serão reintroduzidos com filtro condicional na Etapa 05 (módulo MatchPlayers).
   pix_key: string | null;
-
-  @Expose()
   whatsapp_group_url: string | null;
 
   @Expose()
