@@ -1,0 +1,405 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import { DataSource } from 'typeorm';
+import { MatchPlayersService } from './match-players.service';
+import { MatchPlayer } from '../../database/entities/match-player.entity';
+import { Match } from '../../database/entities/match.entity';
+import {
+  MatchPlayerStatus,
+  MatchStatus,
+  Modality,
+  PaymentStatus,
+} from '../../common/types/enums/match.enums';
+
+const MATCH_ID = 'match-uuid-001';
+const USER_ID = 'user-uuid-001';
+const OTHER_USER_ID = 'user-uuid-002';
+const MP_ID = 'mp-uuid-001';
+
+const makeMatch = (overrides: Partial<Match> = {}): Match =>
+  ({
+    id: MATCH_ID,
+    organizer_id: OTHER_USER_ID,
+    organizer: { id: OTHER_USER_ID } as never,
+    modality: Modality.V6,
+    min_players: 12,
+    max_players: 14,
+    status: MatchStatus.OPEN,
+    location_name: 'Quadra',
+    location_address: 'Rua X',
+    latitude: -23.5,
+    longitude: -46.6,
+    scheduled_at: new Date('2099-12-01'),
+    confirmation_deadline: new Date('2099-11-30'),
+    cancel_deadline_hours: 2,
+    created_at: new Date(),
+    updated_at: new Date(),
+    ...overrides,
+  }) as Match;
+
+const makeMatchPlayer = (
+  overrides: Partial<MatchPlayer> = {},
+): MatchPlayer =>
+  ({
+    id: MP_ID,
+    match_id: MATCH_ID,
+    user_id: USER_ID,
+    user: { id: USER_ID, name: 'Jogador', avatar_url: null } as never,
+    match: makeMatch(),
+    status: MatchPlayerStatus.CONFIRMED,
+    payment_status: PaymentStatus.PENDING,
+    position: null,
+    created_at: new Date(),
+    updated_at: new Date(),
+    ...overrides,
+  }) as MatchPlayer;
+
+describe('MatchPlayersService', () => {
+  let service: MatchPlayersService;
+
+  // Mock do manager da transação
+  const mockManager = {
+    findOne: jest.fn(),
+    save: jest.fn(),
+    count: jest.fn(),
+    find: jest.fn(),
+    create: jest.fn(),
+    update: jest.fn(),
+    query: jest.fn(),
+  };
+
+  // Mock do queryRunner
+  const mockQr = {
+    connect: jest.fn(),
+    startTransaction: jest.fn(),
+    commitTransaction: jest.fn(),
+    rollbackTransaction: jest.fn(),
+    release: jest.fn(),
+    manager: mockManager,
+  };
+
+  // Mock do DataSource
+  const mockDataSource = {
+    createQueryRunner: jest.fn().mockReturnValue(mockQr),
+  };
+
+  // Mock dos repositories (usados fora das transações)
+  const mockMatchPlayerRepo = {
+    findOne: jest.fn(),
+    createQueryBuilder: jest.fn(),
+  };
+
+  const mockMatchRepo = {
+    findOne: jest.fn(),
+  };
+
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        MatchPlayersService,
+        {
+          provide: getRepositoryToken(MatchPlayer),
+          useValue: mockMatchPlayerRepo,
+        },
+        {
+          provide: getRepositoryToken(Match),
+          useValue: mockMatchRepo,
+        },
+        {
+          provide: DataSource,
+          useValue: mockDataSource,
+        },
+      ],
+    }).compile();
+
+    service = module.get<MatchPlayersService>(MatchPlayersService);
+  });
+
+  afterEach(() => jest.clearAllMocks());
+
+  describe('join', () => {
+    it('deve entrar como CONFIRMED quando há vaga', async () => {
+      mockManager.findOne
+        .mockResolvedValueOnce(makeMatch())    // lock do match
+        .mockResolvedValueOnce(null);          // match_player existente
+      mockManager.count.mockResolvedValue(10); // 10 confirmados < max 14
+      mockManager.create.mockReturnValue(makeMatchPlayer());
+      mockManager.save.mockResolvedValue(makeMatchPlayer());
+      mockMatchPlayerRepo.findOne.mockResolvedValue(
+        makeMatchPlayer({ status: MatchPlayerStatus.CONFIRMED }),
+      );
+
+      const result = await service.join(MATCH_ID, USER_ID);
+
+      expect(mockQr.commitTransaction).toHaveBeenCalled();
+      expect(result.status).toBe(MatchPlayerStatus.CONFIRMED);
+    });
+
+    it('deve entrar como WAITLIST quando partida está lotada', async () => {
+      mockManager.findOne
+        .mockResolvedValueOnce(makeMatch())    // lock do match
+        .mockResolvedValueOnce(null);          // match_player existente
+      mockManager.count.mockResolvedValue(14); // 14 = max_players
+      mockManager.query.mockResolvedValue([{ next: '1' }]);
+      mockManager.create.mockReturnValue(
+        makeMatchPlayer({ status: MatchPlayerStatus.WAITLIST, position: 1 }),
+      );
+      mockManager.save.mockResolvedValue(
+        makeMatchPlayer({ status: MatchPlayerStatus.WAITLIST, position: 1 }),
+      );
+      mockMatchPlayerRepo.findOne.mockResolvedValue(
+        makeMatchPlayer({ status: MatchPlayerStatus.WAITLIST, position: 1 }),
+      );
+
+      const result = await service.join(MATCH_ID, USER_ID);
+
+      expect(result.status).toBe(MatchPlayerStatus.WAITLIST);
+      expect(result.position).toBe(1);
+    });
+
+    it('deve lançar NotFoundException se match não existe', async () => {
+      mockManager.findOne.mockResolvedValueOnce(null);
+
+      await expect(service.join('id-inexistente', USER_ID)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(mockQr.rollbackTransaction).toHaveBeenCalled();
+    });
+
+    it('deve lançar ConflictException se já está inscrito', async () => {
+      mockManager.findOne
+        .mockResolvedValueOnce(makeMatch())
+        .mockResolvedValueOnce(
+          makeMatchPlayer({ status: MatchPlayerStatus.CONFIRMED }),
+        );
+
+      await expect(service.join(MATCH_ID, USER_ID)).rejects.toThrow(
+        ConflictException,
+      );
+      expect(mockQr.rollbackTransaction).toHaveBeenCalled();
+    });
+
+    it('deve lançar BadRequestException se match está CANCELLED', async () => {
+      mockManager.findOne.mockResolvedValueOnce(
+        makeMatch({ status: MatchStatus.CANCELLED }),
+      );
+
+      await expect(service.join(MATCH_ID, USER_ID)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(mockQr.rollbackTransaction).toHaveBeenCalled();
+    });
+
+    it('deve reativar registro CANCELLED→CONFIRMED se há vaga', async () => {
+      const cancelledMp = makeMatchPlayer({
+        status: MatchPlayerStatus.CANCELLED,
+      });
+      mockManager.findOne
+        .mockResolvedValueOnce(makeMatch())
+        .mockResolvedValueOnce(cancelledMp);
+      mockManager.count.mockResolvedValue(10);
+      mockManager.save.mockResolvedValue(
+        makeMatchPlayer({ status: MatchPlayerStatus.CONFIRMED }),
+      );
+      mockMatchPlayerRepo.findOne.mockResolvedValue(
+        makeMatchPlayer({ status: MatchPlayerStatus.CONFIRMED }),
+      );
+
+      const result = await service.join(MATCH_ID, USER_ID);
+
+      expect(mockManager.save).toHaveBeenCalled();
+      expect(result.status).toBe(MatchPlayerStatus.CONFIRMED);
+    });
+
+    it('deve atualizar match para CONFIRMED ao atingir min_players', async () => {
+      // 11 confirmados, min=12 → ao entrar o 12º deve transitar para CONFIRMED
+      mockManager.findOne
+        .mockResolvedValueOnce(makeMatch({ min_players: 12, status: MatchStatus.OPEN }))
+        .mockResolvedValueOnce(null);
+      mockManager.count.mockResolvedValue(11); // count antes = 11, +1 = 12 = min
+      mockManager.create.mockReturnValue(makeMatchPlayer());
+      mockManager.save.mockResolvedValue(makeMatchPlayer());
+      mockMatchPlayerRepo.findOne.mockResolvedValue(makeMatchPlayer());
+
+      await service.join(MATCH_ID, USER_ID);
+
+      expect(mockManager.update).toHaveBeenCalledWith(
+        Match,
+        MATCH_ID,
+        { status: MatchStatus.CONFIRMED },
+      );
+    });
+
+    it('deve fazer rollback em caso de erro inesperado', async () => {
+      mockManager.findOne.mockRejectedValue(new Error('DB error'));
+
+      await expect(service.join(MATCH_ID, USER_ID)).rejects.toThrow('DB error');
+      expect(mockQr.rollbackTransaction).toHaveBeenCalled();
+      expect(mockQr.release).toHaveBeenCalled();
+    });
+  });
+
+  describe('leave', () => {
+    it('deve sair CONFIRMED, promover waitlist e permanecer CONFIRMED no match', async () => {
+      const waitlisted = makeMatchPlayer({
+        id: 'mp-uuid-002',
+        user_id: OTHER_USER_ID,
+        status: MatchPlayerStatus.WAITLIST,
+        position: 1,
+      });
+      mockManager.findOne
+        .mockResolvedValueOnce(makeMatch({ status: MatchStatus.CONFIRMED }))
+        .mockResolvedValueOnce(makeMatchPlayer())    // match_player do user
+        .mockResolvedValueOnce(waitlisted);           // próximo da waitlist
+      mockManager.save.mockResolvedValue(makeMatchPlayer({
+        status: MatchPlayerStatus.CANCELLED,
+      }));
+      mockManager.count.mockResolvedValue(12); // ainda acima do mínimo após saída
+      mockMatchPlayerRepo.findOne.mockResolvedValue(
+        makeMatchPlayer({ status: MatchPlayerStatus.CANCELLED }),
+      );
+
+      const result = await service.leave(MATCH_ID, USER_ID);
+
+      expect(mockManager.save).toHaveBeenCalledTimes(2); // cancela + promove
+      expect(result.status).toBe(MatchPlayerStatus.CANCELLED);
+    });
+
+    it('deve sair CONFIRMED sem waitlist e sem alterar match status quando acima do mínimo', async () => {
+      mockManager.findOne
+        .mockResolvedValueOnce(makeMatch({ status: MatchStatus.CONFIRMED }))
+        .mockResolvedValueOnce(makeMatchPlayer())
+        .mockResolvedValueOnce(null); // sem waitlist
+      mockManager.save.mockResolvedValue(makeMatchPlayer({
+        status: MatchPlayerStatus.CANCELLED,
+      }));
+      mockManager.count.mockResolvedValue(12); // acima do mínimo (12)
+      mockMatchPlayerRepo.findOne.mockResolvedValue(
+        makeMatchPlayer({ status: MatchPlayerStatus.CANCELLED }),
+      );
+
+      await service.leave(MATCH_ID, USER_ID);
+
+      expect(mockManager.update).not.toHaveBeenCalled();
+    });
+
+    it('deve sair WAITLIST sem promover e sem verificar quórum', async () => {
+      mockManager.findOne
+        .mockResolvedValueOnce(makeMatch())
+        .mockResolvedValueOnce(
+          makeMatchPlayer({ status: MatchPlayerStatus.WAITLIST, position: 1 }),
+        );
+      mockManager.save.mockResolvedValue(
+        makeMatchPlayer({ status: MatchPlayerStatus.CANCELLED }),
+      );
+      mockMatchPlayerRepo.findOne.mockResolvedValue(
+        makeMatchPlayer({ status: MatchPlayerStatus.CANCELLED }),
+      );
+
+      await service.leave(MATCH_ID, USER_ID);
+
+      // Não deve buscar próximo na waitlist nem contar confirmados
+      expect(mockManager.count).not.toHaveBeenCalled();
+    });
+
+    it('deve reverter match para OPEN ao cair abaixo do mínimo', async () => {
+      mockManager.findOne
+        .mockResolvedValueOnce(makeMatch({ status: MatchStatus.CONFIRMED }))
+        .mockResolvedValueOnce(makeMatchPlayer())
+        .mockResolvedValueOnce(null); // sem waitlist
+      mockManager.save.mockResolvedValue(makeMatchPlayer());
+      mockManager.count.mockResolvedValue(10); // abaixo do min 12
+      mockMatchPlayerRepo.findOne.mockResolvedValue(makeMatchPlayer());
+
+      await service.leave(MATCH_ID, USER_ID);
+
+      expect(mockManager.update).toHaveBeenCalledWith(
+        Match,
+        MATCH_ID,
+        { status: MatchStatus.OPEN },
+      );
+    });
+
+    it('deve lançar NotFoundException se não está inscrito', async () => {
+      mockManager.findOne
+        .mockResolvedValueOnce(makeMatch())
+        .mockResolvedValueOnce(null); // match_player não encontrado
+
+      await expect(service.leave(MATCH_ID, USER_ID)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(mockQr.rollbackTransaction).toHaveBeenCalled();
+    });
+  });
+
+  describe('listPlayers', () => {
+    it('deve retornar CONFIRMED e WAITLIST ordenados', async () => {
+      const confirmed = makeMatchPlayer();
+      const waitlisted = makeMatchPlayer({
+        id: 'mp-uuid-002',
+        status: MatchPlayerStatus.WAITLIST,
+        position: 1,
+      });
+      mockMatchRepo.findOne.mockResolvedValue(makeMatch());
+
+      const mockQb = {
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        addOrderBy: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue([confirmed, waitlisted]),
+      };
+      mockMatchPlayerRepo.createQueryBuilder = jest
+        .fn()
+        .mockReturnValue(mockQb);
+
+      const result = await service.listPlayers(MATCH_ID);
+
+      expect(result).toHaveLength(2);
+    });
+
+    it('deve lançar NotFoundException se match não existe', async () => {
+      mockMatchRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.listPlayers('id-inexistente')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('não deve retornar jogadores CANCELLED', async () => {
+      mockMatchRepo.findOne.mockResolvedValue(makeMatch());
+
+      const mockQb = {
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        addOrderBy: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue([]), // filtro aplicado
+      };
+      mockMatchPlayerRepo.createQueryBuilder = jest
+        .fn()
+        .mockReturnValue(mockQb);
+
+      const result = await service.listPlayers(MATCH_ID);
+
+      // Verificar que andWhere foi chamado com os statuses corretos
+      expect(mockQb.andWhere).toHaveBeenCalledWith(
+        expect.stringContaining('status IN'),
+        expect.objectContaining({
+          statuses: expect.arrayContaining([
+            MatchPlayerStatus.CONFIRMED,
+            MatchPlayerStatus.WAITLIST,
+          ]),
+        }),
+      );
+      expect(result).toHaveLength(0);
+    });
+  });
+});
