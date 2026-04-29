@@ -14,9 +14,7 @@ import { MatchPlayerResponseDto } from './dto/match-player-response.dto';
 
 @Controller('matches/:matchId/players')
 export class MatchPlayersController {
-  constructor(
-    private readonly matchPlayersService: MatchPlayersService,
-  ) {}
+  constructor(private readonly matchPlayersService: MatchPlayersService) {}
 
   // Entra na partida. Confirma vaga ou entra na waitlist automaticamente.
   @Post()

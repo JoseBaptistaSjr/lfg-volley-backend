@@ -172,7 +172,9 @@ export class MatchesService {
           [matchIds, MatchPlayerStatus.CONFIRMED],
         );
 
-      countMap = new Map(counts.map((r) => [r.match_id, parseInt(r.count, 10)]));
+      countMap = new Map(
+        counts.map((r) => [r.match_id, parseInt(r.count, 10)]),
+      );
     }
 
     return {

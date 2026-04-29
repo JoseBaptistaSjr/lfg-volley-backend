@@ -180,10 +180,7 @@ export class MatchPlayersService {
         where: {
           match: { id: matchId },
           user: { id: userId },
-          status: In([
-            MatchPlayerStatus.CONFIRMED,
-            MatchPlayerStatus.WAITLIST,
-          ]),
+          status: In([MatchPlayerStatus.CONFIRMED, MatchPlayerStatus.WAITLIST]),
         },
         relations: ['user'],
       });
@@ -284,10 +281,7 @@ export class MatchPlayersService {
         statuses: [MatchPlayerStatus.CONFIRMED, MatchPlayerStatus.WAITLIST],
       })
       // CONFIRMED primeiro (0), depois WAITLIST (1), dentro de cada grupo por created_at
-      .orderBy(
-        `CASE WHEN mp.status = 'CONFIRMED' THEN 0 ELSE 1 END`,
-        'ASC',
-      )
+      .orderBy(`CASE WHEN mp.status = 'CONFIRMED' THEN 0 ELSE 1 END`, 'ASC')
       .addOrderBy('mp.created_at', 'ASC')
       .getMany();
 
