@@ -30,9 +30,7 @@ export class MatchesController {
   }
 
   @Get()
-  async findNearby(
-    @Query() query: ListMatchesQueryDto,
-  ): Promise<{
+  async findNearby(@Query() query: ListMatchesQueryDto): Promise<{
     data: MatchResponseDto[];
     meta: { page: number; limit: number; total: number };
   }> {
