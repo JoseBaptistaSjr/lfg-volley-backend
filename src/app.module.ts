@@ -7,6 +7,7 @@ import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import databaseConfig from './config/database.config';
 import supabaseConfig from './config/supabase.config';
 import { UsersModule } from './modules/users/users.module';
+import { MatchesModule } from './modules/matches/matches.module';
 import { SupabaseAuthGuard } from './common/guards/supabase-auth.guard';
 import { TransformResponseInterceptor } from './common/interceptors/transform-response.interceptor';
 import { AppController } from './app.controller';
@@ -36,6 +37,7 @@ import { AppService } from './app.service';
       },
     ]),
     UsersModule,
+    MatchesModule,
   ],
   controllers: [AppController],
   providers: [
