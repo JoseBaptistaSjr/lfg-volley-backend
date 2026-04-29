@@ -1,0 +1,266 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
+import { MatchesService } from './matches.service';
+import { Match } from '../../database/entities/match.entity';
+import { MatchStatus, Modality } from '../../common/types/enums/match.enums';
+import { CreateMatchDto } from './dto/create-match.dto';
+import { UpdateMatchDto } from './dto/update-match.dto';
+
+const ORGANIZER_ID = 'organizer-uuid-001';
+const OTHER_USER_ID = 'other-uuid-002';
+const MATCH_ID = 'match-uuid-001';
+
+const makeMatch = (overrides: Partial<Match> = {}): Match =>
+  ({
+    id: MATCH_ID,
+    organizer: { id: ORGANIZER_ID, name: 'Org', avatar_url: null } as never,
+    organizer_id: ORGANIZER_ID,
+    title: 'Vôlei da quinta',
+    modality: Modality.V6,
+    location_name: 'Quadra SESC',
+    location_address: 'Rua Exemplo, 100',
+    location_url: null,
+    latitude: -23.5505,
+    longitude: -46.6333,
+    scheduled_at: new Date('2025-12-01T10:00:00Z'),
+    min_players: 12,
+    max_players: 14,
+    level_filter: null,
+    cost_per_player: null,
+    pix_key: null,
+    whatsapp_group_url: null,
+    confirmation_deadline: new Date('2025-11-30T10:00:00Z'),
+    cancel_deadline_hours: 2,
+    status: MatchStatus.OPEN,
+    created_at: new Date('2025-01-01'),
+    updated_at: new Date('2025-01-01'),
+    ...overrides,
+  }) as Match;
+
+describe('MatchesService', () => {
+  let service: MatchesService;
+  let matchRepository: jest.Mocked<{
+    create: jest.Mock;
+    save: jest.Mock;
+    findOne: jest.Mock;
+    createQueryBuilder: jest.Mock;
+  }>;
+
+  beforeEach(async () => {
+    const mockQueryBuilder = {
+      leftJoinAndSelect: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      skip: jest.fn().mockReturnThis(),
+      take: jest.fn().mockReturnThis(),
+      getManyAndCount: jest.fn().mockResolvedValue([[], 0]),
+    };
+
+    matchRepository = {
+      create: jest.fn(),
+      save: jest.fn(),
+      findOne: jest.fn(),
+      createQueryBuilder: jest.fn().mockReturnValue(mockQueryBuilder),
+    };
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        MatchesService,
+        { provide: getRepositoryToken(Match), useValue: matchRepository },
+      ],
+    }).compile();
+
+    service = module.get<MatchesService>(MatchesService);
+  });
+
+  afterEach(() => jest.clearAllMocks());
+
+  describe('create', () => {
+    const createDto: CreateMatchDto = {
+      modality: Modality.V6,
+      location_name: 'Quadra SESC',
+      location_address: 'Rua Exemplo, 100',
+      latitude: -23.5505,
+      longitude: -46.6333,
+      scheduled_at: '2025-12-01T10:00:00Z',
+      min_players: 12,
+      max_players: 14,
+      confirmation_deadline: '2025-11-30T10:00:00Z',
+    };
+
+    it('deve criar partida com status OPEN e retornar DTO', async () => {
+      const match = makeMatch();
+      matchRepository.create.mockReturnValue(match);
+      matchRepository.save.mockResolvedValue(match);
+      matchRepository.findOne.mockResolvedValue(match);
+
+      const result = await service.create(ORGANIZER_ID, createDto);
+
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(matchRepository.create).toHaveBeenCalled();
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(matchRepository.save).toHaveBeenCalled();
+      expect(result.id).toBe(MATCH_ID);
+    });
+
+    it('deve lançar BadRequestException se min_players < base da modalidade', async () => {
+      await expect(
+        service.create(ORGANIZER_ID, { ...createDto, min_players: 8 }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('deve lançar BadRequestException se max_players < min_players', async () => {
+      await expect(
+        service.create(ORGANIZER_ID, {
+          ...createDto,
+          min_players: 12,
+          max_players: 10,
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('findNearby', () => {
+    it('deve retornar lista paginada com meta', async () => {
+      const match = makeMatch();
+      const qb = matchRepository.createQueryBuilder();
+      (qb.getManyAndCount as jest.Mock).mockResolvedValue([[match], 1]);
+
+      const result = await service.findNearby({
+        latitude: -23.5505,
+        longitude: -46.6333,
+        radius_km: 10,
+        page: 1,
+        limit: 20,
+      });
+
+      expect(result.meta.total).toBe(1);
+      expect(result.data).toHaveLength(1);
+    });
+
+    it('deve retornar lista vazia quando não há partidas no raio', async () => {
+      const result = await service.findNearby({
+        latitude: -23.5505,
+        longitude: -46.6333,
+        radius_km: 1,
+        page: 1,
+        limit: 20,
+      });
+
+      expect(result.meta.total).toBe(0);
+      expect(result.data).toHaveLength(0);
+    });
+  });
+
+  describe('findOne', () => {
+    it('deve retornar partida existente', async () => {
+      matchRepository.findOne.mockResolvedValue(makeMatch());
+
+      const result = await service.findOne(MATCH_ID);
+
+      expect(result.id).toBe(MATCH_ID);
+    });
+
+    it('deve lançar NotFoundException se partida não existir', async () => {
+      matchRepository.findOne.mockResolvedValue(null);
+
+      await expect(service.findOne('id-inexistente')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+  });
+
+  describe('update', () => {
+    const updateDto: UpdateMatchDto = { title: 'Novo título' };
+
+    it('deve atualizar e retornar partida', async () => {
+      const match = makeMatch();
+      matchRepository.findOne
+        .mockResolvedValueOnce(match) // chamada do update
+        .mockResolvedValueOnce(match); // chamada do findOne após save
+
+      matchRepository.save.mockResolvedValue(match);
+
+      const result = await service.update(MATCH_ID, ORGANIZER_ID, updateDto);
+
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(matchRepository.save).toHaveBeenCalled();
+      expect(result.id).toBe(MATCH_ID);
+    });
+
+    it('deve lançar ForbiddenException se não é o organizador', async () => {
+      matchRepository.findOne.mockResolvedValue(makeMatch());
+
+      await expect(
+        service.update(MATCH_ID, OTHER_USER_ID, updateDto),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('deve lançar NotFoundException se partida não existir', async () => {
+      matchRepository.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.update('id-inexistente', ORGANIZER_ID, updateDto),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('deve lançar BadRequestException se status não é OPEN', async () => {
+      matchRepository.findOne.mockResolvedValue(
+        makeMatch({ status: MatchStatus.CANCELLED }),
+      );
+
+      await expect(
+        service.update(MATCH_ID, ORGANIZER_ID, updateDto),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('cancel', () => {
+    it('deve cancelar a partida mudando status para CANCELLED', async () => {
+      const match = makeMatch();
+      matchRepository.findOne.mockResolvedValue(match);
+      matchRepository.save.mockResolvedValue({
+        ...match,
+        status: MatchStatus.CANCELLED,
+      });
+
+      const result = await service.cancel(MATCH_ID, ORGANIZER_ID);
+
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(matchRepository.save).toHaveBeenCalled();
+      expect(result.status).toBe(MatchStatus.CANCELLED);
+    });
+
+    it('deve lançar ForbiddenException se não é o organizador', async () => {
+      matchRepository.findOne.mockResolvedValue(makeMatch());
+
+      await expect(
+        service.cancel(MATCH_ID, OTHER_USER_ID),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('deve lançar NotFoundException se partida não existir', async () => {
+      matchRepository.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.cancel('id-inexistente', ORGANIZER_ID),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('deve lançar BadRequestException se partida já está cancelada', async () => {
+      matchRepository.findOne.mockResolvedValue(
+        makeMatch({ status: MatchStatus.CANCELLED }),
+      );
+
+      await expect(
+        service.cancel(MATCH_ID, ORGANIZER_ID),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
+});
