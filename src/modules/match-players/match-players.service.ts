@@ -1,0 +1,296 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, In, Repository } from 'typeorm';
+import { plainToInstance } from 'class-transformer';
+import { MatchPlayer } from '../../database/entities/match-player.entity';
+import { Match } from '../../database/entities/match.entity';
+import {
+  MatchPlayerStatus,
+  MatchStatus,
+  PaymentStatus,
+} from '../../common/types/enums/match.enums';
+import { MatchPlayerResponseDto } from './dto/match-player-response.dto';
+
+@Injectable()
+export class MatchPlayersService {
+  private readonly logger = new Logger(MatchPlayersService.name);
+
+  constructor(
+    @InjectRepository(MatchPlayer)
+    private readonly matchPlayerRepository: Repository<MatchPlayer>,
+    @InjectRepository(Match)
+    private readonly matchRepository: Repository<Match>,
+    private readonly dataSource: DataSource,
+  ) {}
+
+  private toDto(mp: MatchPlayer): MatchPlayerResponseDto {
+    return plainToInstance(MatchPlayerResponseDto, mp, {
+      excludeExtraneousValues: true,
+    });
+  }
+
+  // Entra em uma partida. Se há vagas → CONFIRMED. Se lotado → WAITLIST.
+  // Se o usuário já entrou e saiu (CANCELLED/REMOVED) → reativa o registro.
+  // Lock pessimista serializa joins concorrentes evitando ultrapassar max_players.
+  async join(matchId: string, userId: string): Promise<MatchPlayerResponseDto> {
+    const qr = this.dataSource.createQueryRunner();
+    await qr.connect();
+    await qr.startTransaction();
+
+    try {
+      // Lock pessimista: serializa joins concorrentes
+      const match = await qr.manager.findOne(Match, {
+        where: { id: matchId },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!match) {
+        throw new NotFoundException('Partida não encontrada');
+      }
+
+      if (
+        match.status !== MatchStatus.OPEN &&
+        match.status !== MatchStatus.CONFIRMED
+      ) {
+        throw new BadRequestException(
+          'Não é possível entrar em partida com status ' + match.status,
+        );
+      }
+
+      // Verificar se já existe registro para este par (match, user)
+      const existing = await qr.manager.findOne(MatchPlayer, {
+        where: { match: { id: matchId }, user: { id: userId } },
+      });
+
+      if (
+        existing?.status === MatchPlayerStatus.CONFIRMED ||
+        existing?.status === MatchPlayerStatus.WAITLIST
+      ) {
+        throw new ConflictException('Você já está inscrito nesta partida');
+      }
+
+      // Contar confirmados ANTES de salvar para decidir status
+      const confirmedCount = await qr.manager.count(MatchPlayer, {
+        where: {
+          match: { id: matchId },
+          status: MatchPlayerStatus.CONFIRMED,
+        },
+      });
+
+      let newStatus: MatchPlayerStatus;
+      let newPosition: number | null;
+
+      if (confirmedCount < match.max_players) {
+        newStatus = MatchPlayerStatus.CONFIRMED;
+        newPosition = null;
+      } else {
+        newStatus = MatchPlayerStatus.WAITLIST;
+        // Próxima posição na fila: COALESCE(MAX(position), 0) + 1
+        // qr.manager.query retorna array de objetos com valores como string
+        const result: Array<{ next: string }> = await qr.manager.query(
+          `SELECT COALESCE(MAX(position), 0) + 1 AS next
+           FROM match_players
+           WHERE match_id = $1 AND status = $2`,
+          [matchId, MatchPlayerStatus.WAITLIST],
+        );
+        newPosition = parseInt(result[0].next, 10);
+      }
+
+      let matchPlayer: MatchPlayer;
+
+      if (existing) {
+        // Reativar registro existente (era CANCELLED ou REMOVED)
+        existing.status = newStatus;
+        existing.position = newPosition;
+        existing.payment_status = PaymentStatus.PENDING;
+        matchPlayer = await qr.manager.save(MatchPlayer, existing);
+      } else {
+        // Criar novo registro
+        const created = qr.manager.create(MatchPlayer, {
+          match: { id: matchId },
+          user: { id: userId },
+          status: newStatus,
+          position: newPosition,
+          payment_status: PaymentStatus.PENDING,
+        });
+        matchPlayer = await qr.manager.save(MatchPlayer, created);
+      }
+
+      // Se novo confirmado atinge quórum mínimo e partida ainda é OPEN → CONFIRMED
+      if (
+        newStatus === MatchPlayerStatus.CONFIRMED &&
+        confirmedCount + 1 >= match.min_players &&
+        match.status === MatchStatus.OPEN
+      ) {
+        await qr.manager.update(Match, matchId, {
+          status: MatchStatus.CONFIRMED,
+        });
+        this.logger.log(
+          `Partida ${matchId} atingiu quórum mínimo — status → CONFIRMED`,
+        );
+      }
+
+      await qr.commitTransaction();
+
+      // Recarregar com relação do usuário para popular o DTO
+      const withUser = await this.matchPlayerRepository.findOne({
+        where: { id: matchPlayer.id },
+        relations: ['user'],
+      });
+
+      return this.toDto(withUser!);
+    } catch (error) {
+      await qr.rollbackTransaction();
+      throw error;
+    } finally {
+      await qr.release();
+    }
+  }
+
+  // Sai de uma partida.
+  // WAITLIST: marca CANCELLED, sem promoção, sem verificação de quórum.
+  // CONFIRMED: marca CANCELLED, promove primeiro WAITLIST se existir,
+  //            verifica quórum mínimo e reverte match para OPEN se necessário.
+  async leave(
+    matchId: string,
+    userId: string,
+  ): Promise<MatchPlayerResponseDto> {
+    const qr = this.dataSource.createQueryRunner();
+    await qr.connect();
+    await qr.startTransaction();
+
+    try {
+      // Lock pessimista: serializa leaves concorrentes
+      const match = await qr.manager.findOne(Match, {
+        where: { id: matchId },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!match) {
+        throw new NotFoundException('Partida não encontrada');
+      }
+
+      const matchPlayer = await qr.manager.findOne(MatchPlayer, {
+        where: {
+          match: { id: matchId },
+          user: { id: userId },
+          status: In([
+            MatchPlayerStatus.CONFIRMED,
+            MatchPlayerStatus.WAITLIST,
+          ]),
+        },
+        relations: ['user'],
+      });
+
+      if (!matchPlayer) {
+        throw new NotFoundException('Você não está inscrito nesta partida');
+      }
+
+      const wasConfirmed = matchPlayer.status === MatchPlayerStatus.CONFIRMED;
+      matchPlayer.status = MatchPlayerStatus.CANCELLED;
+      matchPlayer.position = null;
+      await qr.manager.save(MatchPlayer, matchPlayer);
+
+      if (!wasConfirmed) {
+        // Saiu da waitlist: sem promoção nem verificação de quórum
+        await qr.commitTransaction();
+
+        const refreshed = await this.matchPlayerRepository.findOne({
+          where: { id: matchPlayer.id },
+          relations: ['user'],
+        });
+
+        return this.toDto(refreshed!);
+      }
+
+      // Era CONFIRMED: tentar promover primeiro da waitlist
+      const nextWaitlisted = await qr.manager.findOne(MatchPlayer, {
+        where: {
+          match: { id: matchId },
+          status: MatchPlayerStatus.WAITLIST,
+        },
+        order: { position: 'ASC' },
+      });
+
+      if (nextWaitlisted) {
+        nextWaitlisted.status = MatchPlayerStatus.CONFIRMED;
+        nextWaitlisted.position = null;
+        await qr.manager.save(MatchPlayer, nextWaitlisted);
+        this.logger.log(
+          `Jogador ${nextWaitlisted.user_id} promovido da waitlist na partida ${matchId}`,
+        );
+      }
+
+      // Contar CONFIRMED após possível promoção
+      const confirmedAfter = await qr.manager.count(MatchPlayer, {
+        where: {
+          match: { id: matchId },
+          status: MatchPlayerStatus.CONFIRMED,
+        },
+      });
+
+      // Se caiu abaixo do mínimo e partida estava CONFIRMED → OPEN
+      if (
+        confirmedAfter < match.min_players &&
+        match.status === MatchStatus.CONFIRMED
+      ) {
+        await qr.manager.update(Match, matchId, {
+          status: MatchStatus.OPEN,
+        });
+        this.logger.log(
+          `Partida ${matchId} abaixo do quórum mínimo — status → OPEN`,
+        );
+      }
+
+      await qr.commitTransaction();
+
+      const refreshed = await this.matchPlayerRepository.findOne({
+        where: { id: matchPlayer.id },
+        relations: ['user'],
+      });
+
+      return this.toDto(refreshed!);
+    } catch (error) {
+      await qr.rollbackTransaction();
+      throw error;
+    } finally {
+      await qr.release();
+    }
+  }
+
+  // Lista jogadores de uma partida (CONFIRMED e WAITLIST).
+  // CONFIRMED aparecem primeiro, depois WAITLIST ordenados por posição.
+  // CANCELLED e REMOVED são excluídos da listagem.
+  async listPlayers(matchId: string): Promise<MatchPlayerResponseDto[]> {
+    const matchExists = await this.matchRepository.findOne({
+      where: { id: matchId },
+    });
+
+    if (!matchExists) {
+      throw new NotFoundException('Partida não encontrada');
+    }
+
+    const players = await this.matchPlayerRepository
+      .createQueryBuilder('mp')
+      .leftJoinAndSelect('mp.user', 'user')
+      .where('mp.match_id = :matchId', { matchId })
+      .andWhere('mp.status IN (:...statuses)', {
+        statuses: [MatchPlayerStatus.CONFIRMED, MatchPlayerStatus.WAITLIST],
+      })
+      // CONFIRMED primeiro (0), depois WAITLIST (1), dentro de cada grupo por created_at
+      .orderBy(
+        `CASE WHEN mp.status = 'CONFIRMED' THEN 0 ELSE 1 END`,
+        'ASC',
+      )
+      .addOrderBy('mp.created_at', 'ASC')
+      .getMany();
+
+    return players.map((p) => this.toDto(p));
+  }
+}
