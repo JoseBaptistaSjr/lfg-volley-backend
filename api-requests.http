@@ -1,27 +1,10 @@
 ### Variáveis globais
-# Fluxo: rode o request "Login Supabase" abaixo → copie o access_token → cole em @token
+# Para obter o token: POST <SUPABASE_URL>/auth/v1/token?grant_type=password
+# via Supabase Dashboard ou SDK — copie o access_token e cole em @token abaixo.
 
 @baseUrl = http://localhost:3000/api/v1
-@supabaseUrl = https://ejosvsyjywysfwsfopim.supabase.co
 @token = SEU_JWT_AQUI
 @matchId = UUID_DA_PARTIDA_AQUI
-
-### ── AUTH (Supabase) ─────────────────────────────────────────────────────
-
-### Login — obtém JWT via email/senha (copie o access_token para @token)
-POST {{supabaseUrl}}/auth/v1/token?grant_type=password
-apikey: {{$dotenv SUPABASE_ANON_KEY}}
-Content-Type: application/json
-
-{
-  "email": "tester@voley.com",
-  "password": "teste123"
-}
-
-### Verificar token (debug — confirma que o JWT é válido no Supabase)
-GET {{supabaseUrl}}/auth/v1/user
-apikey: {{$dotenv SUPABASE_ANON_KEY}}
-Authorization: Bearer {{token}}
 
 ### ── HEALTH ──────────────────────────────────────────────────────────────
 
