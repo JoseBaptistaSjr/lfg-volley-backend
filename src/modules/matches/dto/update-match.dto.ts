@@ -12,7 +12,7 @@ import {
   MinLength,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { PlayerLevel } from '../../../common/types/enums/match.enums';
+import { PlayerLevel } from '../../../common/types/enums/user.enums';
 
 // Campos que o organizador pode alterar após criação.
 // NÃO incluir: modality, min_players, max_players —

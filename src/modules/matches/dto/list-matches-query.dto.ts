@@ -8,7 +8,8 @@ import {
   Min,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { MatchStatus, PlayerLevel } from '../../../common/types/enums/match.enums';
+import { MatchStatus } from '../../../common/types/enums/match.enums';
+import { PlayerLevel } from '../../../common/types/enums/user.enums';
 
 // Query params para GET /matches.
 // latitude e longitude são obrigatórios — busca por raio requer ponto central.

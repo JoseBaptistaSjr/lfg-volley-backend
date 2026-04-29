@@ -12,7 +12,8 @@ import {
   MinLength,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { Modality, PlayerLevel } from '../../../common/types/enums/match.enums';
+import { Modality } from '../../../common/types/enums/match.enums';
+import { PlayerLevel } from '../../../common/types/enums/user.enums';
 
 // Validação cross-field (min_players vs modalidade, max_players vs min_players)
 // é feita no MatchesService com BadRequestException.

@@ -102,9 +102,8 @@ describe('MatchesService', () => {
 
       const result = await service.create(ORGANIZER_ID, createDto);
 
-      // eslint-disable-next-line @typescript-eslint/unbound-method
       expect(matchRepository.create).toHaveBeenCalled();
-      // eslint-disable-next-line @typescript-eslint/unbound-method
+
       expect(matchRepository.save).toHaveBeenCalled();
       expect(result.id).toBe(MATCH_ID);
     });
@@ -129,7 +128,9 @@ describe('MatchesService', () => {
   describe('findNearby', () => {
     it('deve retornar lista paginada com meta', async () => {
       const match = makeMatch();
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
       const qb = matchRepository.createQueryBuilder();
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
       (qb.getManyAndCount as jest.Mock).mockResolvedValue([[match], 1]);
 
       const result = await service.findNearby({
@@ -189,7 +190,6 @@ describe('MatchesService', () => {
 
       const result = await service.update(MATCH_ID, ORGANIZER_ID, updateDto);
 
-      // eslint-disable-next-line @typescript-eslint/unbound-method
       expect(matchRepository.save).toHaveBeenCalled();
       expect(result.id).toBe(MATCH_ID);
     });
@@ -232,7 +232,6 @@ describe('MatchesService', () => {
 
       const result = await service.cancel(MATCH_ID, ORGANIZER_ID);
 
-      // eslint-disable-next-line @typescript-eslint/unbound-method
       expect(matchRepository.save).toHaveBeenCalled();
       expect(result.status).toBe(MatchStatus.CANCELLED);
     });
@@ -240,9 +239,9 @@ describe('MatchesService', () => {
     it('deve lançar ForbiddenException se não é o organizador', async () => {
       matchRepository.findOne.mockResolvedValue(makeMatch());
 
-      await expect(
-        service.cancel(MATCH_ID, OTHER_USER_ID),
-      ).rejects.toThrow(ForbiddenException);
+      await expect(service.cancel(MATCH_ID, OTHER_USER_ID)).rejects.toThrow(
+        ForbiddenException,
+      );
     });
 
     it('deve lançar NotFoundException se partida não existir', async () => {
@@ -258,9 +257,9 @@ describe('MatchesService', () => {
         makeMatch({ status: MatchStatus.CANCELLED }),
       );
 
-      await expect(
-        service.cancel(MATCH_ID, ORGANIZER_ID),
-      ).rejects.toThrow(BadRequestException);
+      await expect(service.cancel(MATCH_ID, ORGANIZER_ID)).rejects.toThrow(
+        BadRequestException,
+      );
     });
   });
 });

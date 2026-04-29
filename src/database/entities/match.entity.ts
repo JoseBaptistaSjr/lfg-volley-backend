@@ -1,17 +1,8 @@
-import {
-  Column,
-  Entity,
-  JoinColumn,
-  ManyToOne,
-  RelationId,
-} from 'typeorm';
+import { Column, Entity, JoinColumn, ManyToOne, RelationId } from 'typeorm';
 import { AbstractEntity } from './abstract.entity';
 import { User } from './user.entity';
-import {
-  MatchStatus,
-  Modality,
-  PlayerLevel,
-} from '../../common/types/enums/match.enums';
+import { MatchStatus, Modality } from '../../common/types/enums/match.enums';
+import { PlayerLevel } from '../../common/types/enums/user.enums';
 
 // Entidade Match. Estende AbstractEntity (id UUID gerado pelo banco,
 // created_at, updated_at). Localização armazenada como colunas separadas

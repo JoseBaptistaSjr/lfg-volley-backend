@@ -7,6 +7,7 @@ export class EnablePostgis1777483230185 implements MigrationInterface {
     await queryRunner.query(`CREATE EXTENSION IF NOT EXISTS postgis`);
   }
 
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   public async down(queryRunner: QueryRunner): Promise<void> {
     // Não remover PostGIS no down — pode ser usada por outras tabelas
   }
