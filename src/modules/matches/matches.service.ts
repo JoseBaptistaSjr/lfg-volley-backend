@@ -1,0 +1,215 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { plainToInstance } from 'class-transformer';
+import { Match } from '../../database/entities/match.entity';
+import { MatchStatus, Modality } from '../../common/types/enums/match.enums';
+import { CreateMatchDto } from './dto/create-match.dto';
+import { UpdateMatchDto } from './dto/update-match.dto';
+import { ListMatchesQueryDto } from './dto/list-matches-query.dto';
+import { MatchResponseDto } from './dto/match-response.dto';
+
+// Número mínimo de jogadores por modalidade (total, ambos os times)
+const MODALITY_MIN_PLAYERS: Record<Modality, number> = {
+  [Modality.V2]: 4,
+  [Modality.V3]: 6,
+  [Modality.V4]: 8,
+  [Modality.V6]: 12,
+};
+
+@Injectable()
+export class MatchesService {
+  private readonly logger = new Logger(MatchesService.name);
+
+  constructor(
+    @InjectRepository(Match)
+    private readonly matchRepository: Repository<Match>,
+  ) {}
+
+  // Valida regras cross-field que não podem ser expressas no DTO:
+  // - min_players >= base mínima da modalidade
+  // - max_players >= min_players
+  private validatePlayerCounts(
+    modality: Modality,
+    minPlayers: number,
+    maxPlayers: number,
+  ): void {
+    const base = MODALITY_MIN_PLAYERS[modality];
+
+    if (minPlayers < base) {
+      throw new BadRequestException(
+        `min_players para modalidade ${modality} deve ser >= ${base}`,
+      );
+    }
+
+    if (maxPlayers < minPlayers) {
+      throw new BadRequestException('max_players deve ser >= min_players');
+    }
+  }
+
+  private toDto(match: Match): MatchResponseDto {
+    return plainToInstance(MatchResponseDto, match, {
+      excludeExtraneousValues: true,
+    });
+  }
+
+  // Cria uma nova partida com status OPEN.
+  // O organizador é o usuário autenticado.
+  async create(userId: string, dto: CreateMatchDto): Promise<MatchResponseDto> {
+    this.validatePlayerCounts(dto.modality, dto.min_players, dto.max_players);
+
+    const match = this.matchRepository.create({
+      ...dto,
+      scheduled_at: new Date(dto.scheduled_at),
+      confirmation_deadline: new Date(dto.confirmation_deadline),
+      organizer: { id: userId } as never,
+      status: MatchStatus.OPEN,
+    });
+
+    const saved = await this.matchRepository.save(match);
+    this.logger.log(`Partida criada: ${saved.id} por usuário ${userId}`);
+
+    // Recarregar com relação do organizador para popular o DTO
+    return this.findOne(saved.id);
+  }
+
+  // Busca partidas próximas usando ST_DWithin do PostGIS.
+  // ATENÇÃO: ST_MakePoint recebe (longitude, latitude) — longitude PRIMEIRO.
+  // ST_DWithin com geography recebe distância em METROS.
+  async findNearby(query: ListMatchesQueryDto): Promise<{
+    data: MatchResponseDto[];
+    meta: { page: number; limit: number; total: number };
+  }> {
+    const {
+      latitude,
+      longitude,
+      radius_km = 10,
+      level,
+      status = MatchStatus.OPEN,
+      page = 1,
+      limit = 20,
+    } = query;
+
+    const radiusMeters = radius_km * 1000;
+    const offset = (page - 1) * limit;
+
+    const qb = this.matchRepository
+      .createQueryBuilder('match')
+      .leftJoinAndSelect('match.organizer', 'organizer')
+      .where(
+        // longitude PRIMEIRO em ST_MakePoint — ordem contrária causa bug silencioso
+        `ST_DWithin(
+          ST_MakePoint(match.longitude, match.latitude)::geography,
+          ST_MakePoint(:lng, :lat)::geography,
+          :radiusMeters
+        )`,
+        { lat: latitude, lng: longitude, radiusMeters },
+      )
+      .andWhere('match.status = :status', { status })
+      .orderBy('match.scheduled_at', 'ASC')
+      .skip(offset)
+      .take(limit);
+
+    if (level) {
+      qb.andWhere('match.level_filter = :level', { level });
+    }
+
+    const [matches, total] = await qb.getManyAndCount();
+
+    return {
+      data: matches.map((m) => this.toDto(m)),
+      meta: { page, limit, total },
+    };
+  }
+
+  // Retorna detalhes de uma partida com dados do organizador.
+  // Lança NotFoundException se não encontrada.
+  async findOne(matchId: string): Promise<MatchResponseDto> {
+    const match = await this.matchRepository.findOne({
+      where: { id: matchId },
+      relations: ['organizer'],
+    });
+
+    if (!match) {
+      throw new NotFoundException('Partida não encontrada');
+    }
+
+    return this.toDto(match);
+  }
+
+  // Atualiza campos da partida. Apenas o organizador pode atualizar.
+  // Só permite atualização quando status é OPEN.
+  async update(
+    matchId: string,
+    userId: string,
+    dto: UpdateMatchDto,
+  ): Promise<MatchResponseDto> {
+    const match = await this.matchRepository.findOne({
+      where: { id: matchId },
+      relations: ['organizer'],
+    });
+
+    if (!match) {
+      throw new NotFoundException('Partida não encontrada');
+    }
+
+    if (match.organizer_id !== userId) {
+      throw new ForbiddenException(
+        'Apenas o organizador pode atualizar a partida',
+      );
+    }
+
+    if (match.status !== MatchStatus.OPEN) {
+      throw new BadRequestException(
+        'Apenas partidas com status OPEN podem ser atualizadas',
+      );
+    }
+
+    Object.assign(match, {
+      ...dto,
+      ...(dto.scheduled_at && { scheduled_at: new Date(dto.scheduled_at) }),
+      ...(dto.confirmation_deadline && {
+        confirmation_deadline: new Date(dto.confirmation_deadline),
+      }),
+    });
+
+    await this.matchRepository.save(match);
+
+    return this.findOne(matchId);
+  }
+
+  // Cancela uma partida mudando status para CANCELLED.
+  // NÃO deleta o registro — DELETE semântico de negócio, não de banco.
+  // Apenas o organizador pode cancelar.
+  async cancel(matchId: string, userId: string): Promise<MatchResponseDto> {
+    const match = await this.matchRepository.findOne({
+      where: { id: matchId },
+      relations: ['organizer'],
+    });
+
+    if (!match) {
+      throw new NotFoundException('Partida não encontrada');
+    }
+
+    if (match.organizer_id !== userId) {
+      throw new ForbiddenException(
+        'Apenas o organizador pode cancelar a partida',
+      );
+    }
+
+    if (match.status === MatchStatus.CANCELLED) {
+      throw new BadRequestException('Partida já está cancelada');
+    }
+
+    match.status = MatchStatus.CANCELLED;
+    await this.matchRepository.save(match);
+
+    return this.toDto(match);
+  }
+}
