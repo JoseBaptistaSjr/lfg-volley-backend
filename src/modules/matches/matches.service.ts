@@ -10,7 +10,12 @@ import { Repository } from 'typeorm';
 import { plainToInstance } from 'class-transformer';
 import { Match } from '../../database/entities/match.entity';
 import { User } from '../../database/entities/user.entity';
-import { MatchStatus, Modality } from '../../common/types/enums/match.enums';
+import { MatchPlayer } from '../../database/entities/match-player.entity';
+import {
+  MatchPlayerStatus,
+  MatchStatus,
+  Modality,
+} from '../../common/types/enums/match.enums';
 import { CreateMatchDto } from './dto/create-match.dto';
 import { UpdateMatchDto } from './dto/update-match.dto';
 import { ListMatchesQueryDto } from './dto/list-matches-query.dto';
@@ -31,6 +36,8 @@ export class MatchesService {
   constructor(
     @InjectRepository(Match)
     private readonly matchRepository: Repository<Match>,
+    @InjectRepository(MatchPlayer)
+    private readonly matchPlayerRepository: Repository<MatchPlayer>,
   ) {}
 
   // Valida regras cross-field que não podem ser expressas no DTO:
@@ -150,8 +157,30 @@ export class MatchesService {
 
     const [matches, total] = await qb.getManyAndCount();
 
+    // Batch count: evita N queries individuais — uma query agrupada por partida
+    const matchIds = matches.map((m) => m.id);
+    let countMap = new Map<string, number>();
+
+    if (matchIds.length > 0) {
+      // ANY($1) com array PostgreSQL — mais eficiente que IN com N parâmetros
+      const counts: Array<{ match_id: string; count: string }> =
+        await this.matchPlayerRepository.manager.query(
+          `SELECT match_id, COUNT(*)::int AS count
+           FROM match_players
+           WHERE match_id = ANY($1) AND status = $2
+           GROUP BY match_id`,
+          [matchIds, MatchPlayerStatus.CONFIRMED],
+        );
+
+      countMap = new Map(counts.map((r) => [r.match_id, parseInt(r.count, 10)]));
+    }
+
     return {
-      data: matches.map((m) => this.toDto(m)),
+      data: matches.map((m) => {
+        const dto = this.toDto(m);
+        dto.confirmed_count = countMap.get(m.id) ?? 0;
+        return dto;
+      }),
       meta: { page, limit, total },
     };
   }
@@ -168,7 +197,16 @@ export class MatchesService {
       throw new NotFoundException('Partida não encontrada');
     }
 
-    return this.toDto(match);
+    const dto = this.toDto(match);
+
+    dto.confirmed_count = await this.matchPlayerRepository.count({
+      where: {
+        match: { id: matchId },
+        status: MatchPlayerStatus.CONFIRMED,
+      },
+    });
+
+    return dto;
   }
 
   // Atualiza campos da partida. Apenas o organizador pode atualizar.
@@ -251,6 +289,7 @@ export class MatchesService {
     match.status = MatchStatus.CANCELLED;
     await this.matchRepository.save(match);
 
-    return this.toDto(match);
+    // Recarregar via findOne para popular confirmed_count corretamente
+    return this.findOne(matchId);
   }
 }
