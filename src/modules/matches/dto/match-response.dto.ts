@@ -75,4 +75,9 @@ export class MatchResponseDto {
 
   @Expose()
   created_at: Date;
+
+  // Número de jogadores confirmados. Populado manualmente no service
+  // após plainToInstance — não existe na entity Match.
+  @Expose()
+  confirmed_count: number = 0;
 }
