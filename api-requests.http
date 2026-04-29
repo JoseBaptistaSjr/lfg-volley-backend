@@ -147,3 +147,39 @@ Authorization: Bearer {{token}}
 
 ### 17. DELETE /matches/:id — sem token (401)
 DELETE {{baseUrl}}/matches/{{matchId}}
+
+### ── MATCH PLAYERS ────────────────────────────────────────────────────────
+
+### 18. POST /matches/:matchId/players — entrar na partida
+POST {{baseUrl}}/matches/{{matchId}}/players
+Authorization: Bearer {{token}}
+
+### 19. GET /matches/:matchId/players — listar jogadores
+GET {{baseUrl}}/matches/{{matchId}}/players
+Authorization: Bearer {{token}}
+
+### 20. DELETE /matches/:matchId/players — sair da partida
+DELETE {{baseUrl}}/matches/{{matchId}}/players
+Authorization: Bearer {{token}}
+
+### 21. POST /matches/:matchId/players — match inexistente (404)
+POST {{baseUrl}}/matches/00000000-0000-0000-0000-000000000000/players
+Authorization: Bearer {{token}}
+
+### 22. POST /matches/:matchId/players — match cancelada (400)
+# Usar @matchId de uma partida já cancelada
+POST {{baseUrl}}/matches/{{matchId}}/players
+Authorization: Bearer {{token}}
+
+### 23. POST /matches/:matchId/players — segunda vez com mesmo usuário (409)
+# Executar depois de já ter entrado na partida
+POST {{baseUrl}}/matches/{{matchId}}/players
+Authorization: Bearer {{token}}
+
+### 24. DELETE /matches/:matchId/players — usuário não inscrito (404)
+# Usar @token de usuário que nunca entrou na partida
+DELETE {{baseUrl}}/matches/{{matchId}}/players
+Authorization: Bearer {{token}}
+
+### 25. POST /matches/:matchId/players — sem token (401)
+POST {{baseUrl}}/matches/{{matchId}}/players
