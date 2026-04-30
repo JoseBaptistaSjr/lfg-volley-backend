@@ -235,6 +235,19 @@ describe('MatchPlayersService', () => {
       });
     });
 
+    it('deve lançar ForbiddenException se jogador foi removido pelo organizador', async () => {
+      mockManager.findOne
+        .mockResolvedValueOnce(makeMatch())
+        .mockResolvedValueOnce(
+          makeMatchPlayer({ status: MatchPlayerStatus.REMOVED }),
+        );
+
+      await expect(service.join(MATCH_ID, USER_ID)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(mockQr.rollbackTransaction).toHaveBeenCalled();
+    });
+
     it('deve fazer rollback em caso de erro inesperado', async () => {
       mockManager.findOne.mockRejectedValue(new Error('DB error'));
 
@@ -494,6 +507,19 @@ describe('MatchPlayersService', () => {
         service.updatePayment(MATCH_ID, USER_ID, OTHER_USER_ID),
       ).rejects.toThrow(NotFoundException);
     });
+
+    it('deve lançar BadRequestException se match está CANCELLED', async () => {
+      mockMatchRepo.findOne.mockResolvedValue(
+        makeMatch({
+          organizer_id: OTHER_USER_ID,
+          status: MatchStatus.CANCELLED,
+        }),
+      );
+
+      await expect(
+        service.updatePayment(MATCH_ID, USER_ID, OTHER_USER_ID),
+      ).rejects.toThrow(BadRequestException);
+    });
   });
 
   describe('removePlayer', () => {
@@ -607,6 +633,23 @@ describe('MatchPlayersService', () => {
         status: MatchStatus.OPEN,
       });
     });
+
+    it('deve remover jogador WAITLIST sem promoção e sem verificar quórum', async () => {
+      mockManager.findOne
+        .mockResolvedValueOnce(makeMatch({ organizer_id: OTHER_USER_ID }))
+        .mockResolvedValueOnce(
+          makeMatchPlayer({ status: MatchPlayerStatus.WAITLIST, position: 1 }),
+        );
+      mockManager.save.mockResolvedValue(makeMatchPlayer());
+      mockMatchPlayerRepo.findOne.mockResolvedValue(
+        makeMatchPlayer({ status: MatchPlayerStatus.REMOVED }),
+      );
+
+      await service.removePlayer(MATCH_ID, USER_ID, OTHER_USER_ID);
+
+      // WAITLIST removido: não chama promoteFirstFromWaitlist nem verifica quórum
+      expect(mockManager.count).not.toHaveBeenCalled();
+    });
   });
 
   describe('promotePlayer', () => {
@@ -673,6 +716,30 @@ describe('MatchPlayersService', () => {
       await expect(
         service.promotePlayer(MATCH_ID, USER_ID, USER_ID),
       ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('deve promover sem transitar match quando abaixo do quórum mínimo', async () => {
+      const waitlistMp = makeMatchPlayer({
+        status: MatchPlayerStatus.WAITLIST,
+        position: 1,
+      });
+      mockManager.findOne
+        .mockResolvedValueOnce(
+          makeMatch({ organizer_id: OTHER_USER_ID, status: MatchStatus.OPEN }),
+        )
+        .mockResolvedValueOnce(waitlistMp);
+      mockManager.save.mockResolvedValue(
+        makeMatchPlayer({ status: MatchPlayerStatus.CONFIRMED }),
+      );
+      mockManager.count.mockResolvedValue(8); // abaixo de min_players (12)
+      mockMatchPlayerRepo.findOne.mockResolvedValue(
+        makeMatchPlayer({ status: MatchPlayerStatus.CONFIRMED }),
+      );
+
+      await service.promotePlayer(MATCH_ID, USER_ID, OTHER_USER_ID);
+
+      // Ainda abaixo do mínimo: match permanece OPEN, sem update
+      expect(mockManager.update).not.toHaveBeenCalled();
     });
   });
 });
