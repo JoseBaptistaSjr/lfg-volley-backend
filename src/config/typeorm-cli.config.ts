@@ -11,7 +11,7 @@ dotenv.config();
 export default new DataSource({
   type: 'postgres',
   url: process.env.DATABASE_URL,
-  entities: ['src/database/entities/*.entity.ts'],
+  entities: ['src/database/**/*.entity.ts'],
   migrations: ['src/database/migrations/*.ts'],
   namingStrategy: new SnakeNamingStrategy(),
   ssl:
