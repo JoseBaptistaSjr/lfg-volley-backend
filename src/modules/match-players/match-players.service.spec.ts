@@ -21,13 +21,6 @@ const USER_ID = 'user-uuid-001';
 const OTHER_USER_ID = 'user-uuid-002';
 const MP_ID = 'mp-uuid-001';
 
-const makeAuthUser = (id = USER_ID) => ({
-  id,
-  email: `${id}@test.com`,
-  name: 'Jogador Teste',
-  avatar_url: null,
-});
-
 const makeMatch = (overrides: Partial<Match> = {}): Match =>
   ({
     id: MATCH_ID,
@@ -130,7 +123,6 @@ describe('MatchPlayersService', () => {
   describe('join', () => {
     it('deve entrar como CONFIRMED quando há vaga', async () => {
       mockManager.findOne
-        .mockResolvedValueOnce({ id: USER_ID }) // User existe
         .mockResolvedValueOnce(makeMatch()) // lock do match
         .mockResolvedValueOnce(null); // match_player existente
       mockManager.count.mockResolvedValue(10); // 10 confirmados < max 14
@@ -140,7 +132,7 @@ describe('MatchPlayersService', () => {
         makeMatchPlayer({ status: MatchPlayerStatus.CONFIRMED }),
       );
 
-      const result = await service.join(MATCH_ID, makeAuthUser());
+      const result = await service.join(MATCH_ID, USER_ID);
 
       expect(mockQr.commitTransaction).toHaveBeenCalled();
       expect(result.status).toBe(MatchPlayerStatus.CONFIRMED);
@@ -148,7 +140,6 @@ describe('MatchPlayersService', () => {
 
     it('deve entrar como WAITLIST quando partida está lotada', async () => {
       mockManager.findOne
-        .mockResolvedValueOnce({ id: USER_ID }) // User existe
         .mockResolvedValueOnce(makeMatch()) // lock do match
         .mockResolvedValueOnce(null); // match_player existente
       mockManager.count.mockResolvedValue(14); // 14 = max_players
@@ -163,7 +154,7 @@ describe('MatchPlayersService', () => {
         makeMatchPlayer({ status: MatchPlayerStatus.WAITLIST, position: 1 }),
       );
 
-      const result = await service.join(MATCH_ID, makeAuthUser());
+      const result = await service.join(MATCH_ID, USER_ID);
 
       expect(result.status).toBe(MatchPlayerStatus.WAITLIST);
       expect(result.position).toBe(1);
@@ -172,32 +163,31 @@ describe('MatchPlayersService', () => {
     it('deve lançar NotFoundException se match não existe', async () => {
       mockManager.findOne.mockResolvedValueOnce(null);
 
-      await expect(
-        service.join('id-inexistente', makeAuthUser()),
-      ).rejects.toThrow(NotFoundException);
+      await expect(service.join('id-inexistente', USER_ID)).rejects.toThrow(
+        NotFoundException,
+      );
       expect(mockQr.rollbackTransaction).toHaveBeenCalled();
     });
 
     it('deve lançar ConflictException se já está inscrito', async () => {
       mockManager.findOne
-        .mockResolvedValueOnce({ id: USER_ID }) // User existe
-        .mockResolvedValueOnce(makeMatch()) // lock do match
+        .mockResolvedValueOnce(makeMatch())
         .mockResolvedValueOnce(
           makeMatchPlayer({ status: MatchPlayerStatus.CONFIRMED }),
         );
 
-      await expect(service.join(MATCH_ID, makeAuthUser())).rejects.toThrow(
+      await expect(service.join(MATCH_ID, USER_ID)).rejects.toThrow(
         ConflictException,
       );
       expect(mockQr.rollbackTransaction).toHaveBeenCalled();
     });
 
     it('deve lançar BadRequestException se match está CANCELLED', async () => {
-      mockManager.findOne
-        .mockResolvedValueOnce({ id: USER_ID }) // User existe
-        .mockResolvedValueOnce(makeMatch({ status: MatchStatus.CANCELLED }));
+      mockManager.findOne.mockResolvedValueOnce(
+        makeMatch({ status: MatchStatus.CANCELLED }),
+      );
 
-      await expect(service.join(MATCH_ID, makeAuthUser())).rejects.toThrow(
+      await expect(service.join(MATCH_ID, USER_ID)).rejects.toThrow(
         BadRequestException,
       );
       expect(mockQr.rollbackTransaction).toHaveBeenCalled();
@@ -208,9 +198,8 @@ describe('MatchPlayersService', () => {
         status: MatchPlayerStatus.CANCELLED,
       });
       mockManager.findOne
-        .mockResolvedValueOnce({ id: USER_ID }) // User existe
-        .mockResolvedValueOnce(makeMatch()) // lock do match
-        .mockResolvedValueOnce(cancelledMp); // match_player cancelado
+        .mockResolvedValueOnce(makeMatch())
+        .mockResolvedValueOnce(cancelledMp);
       mockManager.count.mockResolvedValue(10);
       mockManager.save.mockResolvedValue(
         makeMatchPlayer({ status: MatchPlayerStatus.CONFIRMED }),
@@ -219,7 +208,7 @@ describe('MatchPlayersService', () => {
         makeMatchPlayer({ status: MatchPlayerStatus.CONFIRMED }),
       );
 
-      const result = await service.join(MATCH_ID, makeAuthUser());
+      const result = await service.join(MATCH_ID, USER_ID);
 
       expect(mockManager.save).toHaveBeenCalled();
       expect(result.status).toBe(MatchPlayerStatus.CONFIRMED);
@@ -228,17 +217,16 @@ describe('MatchPlayersService', () => {
     it('deve atualizar match para CONFIRMED ao atingir min_players', async () => {
       // 11 confirmados, min=12 → ao entrar o 12º deve transitar para CONFIRMED
       mockManager.findOne
-        .mockResolvedValueOnce({ id: USER_ID }) // User existe
         .mockResolvedValueOnce(
           makeMatch({ min_players: 12, status: MatchStatus.OPEN }),
         )
-        .mockResolvedValueOnce(null); // sem match_player existente
+        .mockResolvedValueOnce(null);
       mockManager.count.mockResolvedValue(11); // count antes = 11, +1 = 12 = min
       mockManager.create.mockReturnValue(makeMatchPlayer());
       mockManager.save.mockResolvedValue(makeMatchPlayer());
       mockMatchPlayerRepo.findOne.mockResolvedValue(makeMatchPlayer());
 
-      await service.join(MATCH_ID, makeAuthUser());
+      await service.join(MATCH_ID, USER_ID);
 
       expect(mockManager.update).toHaveBeenCalledWith(Match, MATCH_ID, {
         status: MatchStatus.CONFIRMED,
@@ -248,9 +236,7 @@ describe('MatchPlayersService', () => {
     it('deve fazer rollback em caso de erro inesperado', async () => {
       mockManager.findOne.mockRejectedValue(new Error('DB error'));
 
-      await expect(service.join(MATCH_ID, makeAuthUser())).rejects.toThrow(
-        'DB error',
-      );
+      await expect(service.join(MATCH_ID, USER_ID)).rejects.toThrow('DB error');
       expect(mockQr.rollbackTransaction).toHaveBeenCalled();
       expect(mockQr.release).toHaveBeenCalled();
     });
