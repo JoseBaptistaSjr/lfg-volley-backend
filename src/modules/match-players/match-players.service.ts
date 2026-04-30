@@ -244,23 +244,8 @@ export class MatchPlayersService {
         return this.toDto(refreshed!);
       }
 
-      // Era CONFIRMED: tentar promover primeiro da waitlist
-      const nextWaitlisted = await qr.manager.findOne(MatchPlayer, {
-        where: {
-          match: { id: matchId },
-          status: MatchPlayerStatus.WAITLIST,
-        },
-        order: { position: 'ASC' },
-      });
-
-      if (nextWaitlisted) {
-        nextWaitlisted.status = MatchPlayerStatus.CONFIRMED;
-        nextWaitlisted.position = null;
-        await qr.manager.save(MatchPlayer, nextWaitlisted);
-        this.logger.log(
-          `Jogador ${nextWaitlisted.user_id} promovido da waitlist na partida ${matchId}`,
-        );
-      }
+      // Era CONFIRMED: promover primeiro da waitlist via método extraído
+      await this.promoteFirstFromWaitlist(matchId, qr.manager);
 
       // Contar CONFIRMED após possível promoção
       const confirmedAfter = await qr.manager.count(MatchPlayer, {
