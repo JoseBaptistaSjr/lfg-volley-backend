@@ -26,13 +26,3 @@ export enum PaymentStatus {
   PAID = 'PAID',
 }
 
-export enum SkillVote {
-  BELOW = 'BELOW',
-  BALANCED = 'BALANCED',
-  ABOVE = 'ABOVE',
-}
-
-export enum ConductVote {
-  UP = 'UP',
-  DOWN = 'DOWN',
-}
