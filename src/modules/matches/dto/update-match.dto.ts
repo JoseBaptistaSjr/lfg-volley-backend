@@ -6,6 +6,7 @@ import {
   IsLongitude,
   IsOptional,
   IsString,
+  IsUrl,
   Matches,
   Max,
   Min,
@@ -33,7 +34,7 @@ export class UpdateMatchDto {
   @IsOptional()
   location_address?: string;
 
-  @IsString()
+  @IsUrl()
   @IsOptional()
   location_url?: string;
 

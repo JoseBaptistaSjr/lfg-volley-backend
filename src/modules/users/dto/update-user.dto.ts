@@ -1,4 +1,5 @@
 import {
+  ArrayMaxSize,
   IsArray,
   IsEnum,
   IsOptional,
@@ -28,6 +29,7 @@ export class UpdateUserDto {
   self_level?: PlayerLevel;
 
   @IsArray()
+  @ArrayMaxSize(5)
   @IsEnum(PlayerPosition, { each: true })
   @IsOptional()
   positions?: PlayerPosition[];
