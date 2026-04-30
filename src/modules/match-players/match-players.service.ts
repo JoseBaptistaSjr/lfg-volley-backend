@@ -105,6 +105,12 @@ export class MatchPlayersService {
         throw new ConflictException('Você já está inscrito nesta partida');
       }
 
+      if (existing?.status === MatchPlayerStatus.REMOVED) {
+        throw new ForbiddenException(
+          'Você foi removido desta partida pelo organizador',
+        );
+      }
+
       // Contar confirmados ANTES de salvar para decidir status
       const confirmedCount = await qr.manager.count(MatchPlayer, {
         where: {
