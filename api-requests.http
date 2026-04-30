@@ -10,6 +10,7 @@
 @supabaseAnonKey = SEU_ANON_KEY
 @token = SEU_JWT_AQUI
 @token2 = JWT_DO_SEGUNDO_USUARIO_AQUI
+@targetUserId = UUID_DO_JOGADOR_ALVO
 @matchId = UUID_DA_PARTIDA_AQUI
 
 ### ── AUTH (Supabase) ──────────────────────────────────────────────────────
@@ -237,3 +238,68 @@ Authorization: Bearer {{token2}}
 
 ### 30. POST /matches/:matchId/players — sem token (401)
 POST {{baseUrl}}/matches/{{matchId}}/players
+
+### ── ORGANIZER ACTIONS ───────────────────────────────────────────────────
+# @token  = JWT do organizador (quem criou a partida)
+# @token2 = JWT de um segundo usuário (não organizador, deve ter entrado na partida)
+# @targetUserId = UUID do jogador alvo (user_id, não o match_player_id)
+# Sequência lógica: criar partida → token2 entra → testar ações do organizador
+
+### 31. POST /matches — criar partida com pix_key (organizador cria com @token)
+POST {{baseUrl}}/matches
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "modality": "V6",
+  "location_name": "Quadra Teste Org",
+  "location_address": "Rua Org, 1",
+  "latitude": -23.5614,
+  "longitude": -46.6564,
+  "scheduled_at": "2099-12-20T10:00:00Z",
+  "min_players": 12,
+  "max_players": 14,
+  "pix_key": "organizer@pix.com",
+  "confirmation_deadline": "2099-12-19T22:00:00Z"
+}
+
+### 32. POST /matches/:matchId/players — token2 entra na partida
+POST {{baseUrl}}/matches/{{matchId}}/players
+Authorization: Bearer {{token2}}
+
+### 33. GET /matches/:id — token2 (CONFIRMED) vê pix_key
+GET {{baseUrl}}/matches/{{matchId}}
+Authorization: Bearer {{token2}}
+
+### 34. GET /matches/:id — token (organizador) vê pix_key sem count extra
+GET {{baseUrl}}/matches/{{matchId}}
+Authorization: Bearer {{token}}
+
+### 35. PATCH /:userId/payment — organizador marca token2 como PAID
+PATCH {{baseUrl}}/matches/{{matchId}}/players/{{targetUserId}}/payment
+Authorization: Bearer {{token}}
+
+### 36. PATCH /:userId/payment — toggle de volta para PENDING
+PATCH {{baseUrl}}/matches/{{matchId}}/players/{{targetUserId}}/payment
+Authorization: Bearer {{token}}
+
+### 37. PATCH /:userId/payment — não organizador → 403
+PATCH {{baseUrl}}/matches/{{matchId}}/players/{{targetUserId}}/payment
+Authorization: Bearer {{token2}}
+
+### 38. PATCH /:userId/promote — organizador promove da waitlist
+# Requer jogador em WAITLIST — entrar em partida lotada com terceiro usuário
+PATCH {{baseUrl}}/matches/{{matchId}}/players/{{targetUserId}}/promote
+Authorization: Bearer {{token}}
+
+### 39. PATCH /:userId/promote — não organizador → 403
+PATCH {{baseUrl}}/matches/{{matchId}}/players/{{targetUserId}}/promote
+Authorization: Bearer {{token2}}
+
+### 40. DELETE /:userId — organizador remove jogador
+DELETE {{baseUrl}}/matches/{{matchId}}/players/{{targetUserId}}
+Authorization: Bearer {{token}}
+
+### 41. DELETE /:userId — não organizador → 403
+DELETE {{baseUrl}}/matches/{{matchId}}/players/{{targetUserId}}
+Authorization: Bearer {{token2}}
