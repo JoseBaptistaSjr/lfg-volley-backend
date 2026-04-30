@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -276,6 +277,246 @@ export class MatchPlayersService {
       });
 
       return this.toDto(refreshed!);
+    } catch (error) {
+      await qr.rollbackTransaction();
+      throw error;
+    } finally {
+      await qr.release();
+    }
+  }
+
+  // Toggle de pagamento de um jogador. Apenas o organizador pode alterar.
+  // ORDEM IMPORTA: verificar match (e organizador) ANTES de buscar o player.
+  async updatePayment(
+    matchId: string,
+    targetUserId: string,
+    organizerId: string,
+  ): Promise<MatchPlayerResponseDto> {
+    const match = await this.matchRepository.findOne({
+      where: { id: matchId },
+    });
+
+    if (!match) {
+      throw new NotFoundException('Partida não encontrada');
+    }
+
+    if (match.organizer_id !== organizerId) {
+      throw new ForbiddenException(
+        'Apenas o organizador pode atualizar o pagamento',
+      );
+    }
+
+    const matchPlayer = await this.matchPlayerRepository.findOne({
+      where: {
+        match: { id: matchId },
+        user: { id: targetUserId },
+        status: In([MatchPlayerStatus.CONFIRMED, MatchPlayerStatus.WAITLIST]),
+      },
+      relations: ['user'],
+    });
+
+    if (!matchPlayer) {
+      throw new NotFoundException('Jogador não está inscrito nesta partida');
+    }
+
+    // Toggle: PENDING → PAID, PAID → PENDING
+    matchPlayer.payment_status =
+      matchPlayer.payment_status === PaymentStatus.PENDING
+        ? PaymentStatus.PAID
+        : PaymentStatus.PENDING;
+
+    await this.matchPlayerRepository.save(matchPlayer);
+
+    return this.toDto(matchPlayer);
+  }
+
+  // Remove um jogador da partida. Apenas o organizador pode remover.
+  // Se o jogador era CONFIRMED: promove primeiro da waitlist (se houver)
+  // e verifica se a partida cai abaixo do quórum mínimo.
+  async removePlayer(
+    matchId: string,
+    targetUserId: string,
+    organizerId: string,
+  ): Promise<MatchPlayerResponseDto> {
+    const qr = this.dataSource.createQueryRunner();
+    await qr.connect();
+    await qr.startTransaction();
+
+    try {
+      const match = await qr.manager.findOne(Match, {
+        where: { id: matchId },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!match) {
+        throw new NotFoundException('Partida não encontrada');
+      }
+
+      if (
+        match.status !== MatchStatus.OPEN &&
+        match.status !== MatchStatus.CONFIRMED
+      ) {
+        throw new BadRequestException(
+          'Não é possível remover jogador de partida com status ' + match.status,
+        );
+      }
+
+      if (match.organizer_id !== organizerId) {
+        throw new ForbiddenException(
+          'Apenas o organizador pode remover jogadores',
+        );
+      }
+
+      const matchPlayer = await qr.manager.findOne(MatchPlayer, {
+        where: {
+          match: { id: matchId },
+          user: { id: targetUserId },
+          status: In([MatchPlayerStatus.CONFIRMED, MatchPlayerStatus.WAITLIST]),
+        },
+      });
+
+      if (!matchPlayer) {
+        throw new NotFoundException('Jogador não está inscrito nesta partida');
+      }
+
+      const wasConfirmed = matchPlayer.status === MatchPlayerStatus.CONFIRMED;
+      matchPlayer.status = MatchPlayerStatus.REMOVED;
+      matchPlayer.position = null;
+      await qr.manager.save(MatchPlayer, matchPlayer);
+
+      if (wasConfirmed) {
+        await this.promoteFirstFromWaitlist(matchId, qr.manager);
+
+        const confirmedAfter = await qr.manager.count(MatchPlayer, {
+          where: {
+            match: { id: matchId },
+            status: MatchPlayerStatus.CONFIRMED,
+          },
+        });
+
+        if (
+          confirmedAfter < match.min_players &&
+          match.status === MatchStatus.CONFIRMED
+        ) {
+          await qr.manager.update(Match, matchId, {
+            status: MatchStatus.OPEN,
+          });
+          this.logger.log(
+            `Partida ${matchId} abaixo do quórum após remoção — status → OPEN`,
+          );
+        }
+      }
+
+      await qr.commitTransaction();
+
+      // Recarregar com relação do usuário para popular MatchPlayerResponseDto
+      const withUser = await this.matchPlayerRepository.findOne({
+        where: { id: matchPlayer.id },
+        relations: ['user'],
+      });
+
+      return this.toDto(withUser!);
+    } catch (error) {
+      await qr.rollbackTransaction();
+      throw error;
+    } finally {
+      await qr.release();
+    }
+  }
+
+  // Promove manualmente um jogador da waitlist para CONFIRMED.
+  // Apenas o organizador pode promover.
+  // max_players NÃO é verificado — organizador tem autonomia para promover
+  // além da capacidade original da partida se necessário.
+  async promotePlayer(
+    matchId: string,
+    targetUserId: string,
+    organizerId: string,
+  ): Promise<MatchPlayerResponseDto> {
+    const qr = this.dataSource.createQueryRunner();
+    await qr.connect();
+    await qr.startTransaction();
+
+    try {
+      const match = await qr.manager.findOne(Match, {
+        where: { id: matchId },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!match) {
+        throw new NotFoundException('Partida não encontrada');
+      }
+
+      if (
+        match.status !== MatchStatus.OPEN &&
+        match.status !== MatchStatus.CONFIRMED
+      ) {
+        throw new BadRequestException(
+          'Não é possível promover jogador em partida com status ' + match.status,
+        );
+      }
+
+      if (match.organizer_id !== organizerId) {
+        throw new ForbiddenException(
+          'Apenas o organizador pode promover jogadores',
+        );
+      }
+
+      const matchPlayer = await qr.manager.findOne(MatchPlayer, {
+        where: {
+          match: { id: matchId },
+          user: { id: targetUserId },
+        },
+      });
+
+      if (!matchPlayer) {
+        throw new NotFoundException('Jogador não encontrado nesta partida');
+      }
+
+      if (matchPlayer.status === MatchPlayerStatus.CONFIRMED) {
+        throw new BadRequestException('Jogador já está confirmado');
+      }
+
+      if (
+        matchPlayer.status === MatchPlayerStatus.CANCELLED ||
+        matchPlayer.status === MatchPlayerStatus.REMOVED
+      ) {
+        throw new BadRequestException('Jogador não está na waitlist');
+      }
+
+      // Promover: WAITLIST → CONFIRMED, limpar posição na fila
+      matchPlayer.status = MatchPlayerStatus.CONFIRMED;
+      matchPlayer.position = null;
+      await qr.manager.save(MatchPlayer, matchPlayer);
+
+      // max_players NÃO verificado — organizador tem autonomia sobre o limite
+      const confirmedAfter = await qr.manager.count(MatchPlayer, {
+        where: {
+          match: { id: matchId },
+          status: MatchPlayerStatus.CONFIRMED,
+        },
+      });
+
+      if (
+        confirmedAfter >= match.min_players &&
+        match.status === MatchStatus.OPEN
+      ) {
+        await qr.manager.update(Match, matchId, {
+          status: MatchStatus.CONFIRMED,
+        });
+        this.logger.log(
+          `Partida ${matchId} atingiu quórum após promoção manual — status → CONFIRMED`,
+        );
+      }
+
+      await qr.commitTransaction();
+
+      const withUser = await this.matchPlayerRepository.findOne({
+        where: { id: matchPlayer.id },
+        relations: ['user'],
+      });
+
+      return this.toDto(withUser!);
     } catch (error) {
       await qr.rollbackTransaction();
       throw error;
