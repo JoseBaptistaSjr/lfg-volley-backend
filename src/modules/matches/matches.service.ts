@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { QueryFailedError, Repository } from 'typeorm';
 import { plainToInstance } from 'class-transformer';
 import { Match } from '../../database/entities/match.entity';
 import { User } from '../../database/entities/user.entity';
@@ -107,11 +107,23 @@ export class MatchesService {
       status: MatchStatus.OPEN,
     });
 
-    const saved = await this.matchRepository.save(match);
-    this.logger.log(`Partida criada: ${saved.id} por usuário ${userId}`);
-
-    // Recarregar com relação do organizador para popular o DTO
-    return this.findOne(saved.id);
+    try {
+      const saved = await this.matchRepository.save(match);
+      this.logger.log(`Partida criada: ${saved.id} por usuário ${userId}`);
+      return this.findOne(saved.id);
+    } catch (error) {
+      // Código 23503 = violação de FK no PostgreSQL.
+      // Ocorre quando o organizador não tem registro em 'users' — chame GET /users/me antes.
+      if (
+        error instanceof QueryFailedError &&
+        (error.driverError as { code?: string }).code === '23503'
+      ) {
+        throw new BadRequestException(
+          'Perfil de usuário não encontrado. Chame GET /users/me antes de criar uma partida.',
+        );
+      }
+      throw error;
+    }
   }
 
   // Busca partidas próximas usando ST_DWithin do PostGIS.

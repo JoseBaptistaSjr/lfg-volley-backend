@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+import { QueryFailedError } from 'typeorm';
 import { MatchesService } from './matches.service';
 import { Match } from '../../database/entities/match.entity';
 import { MatchPlayer } from '../../database/entities/match-player.entity';
@@ -155,6 +156,16 @@ describe('MatchesService', () => {
           confirmation_deadline: '2099-12-01T10:00:00Z',
         }),
       ).rejects.toThrow(BadRequestException);
+    });
+
+    it('deve lançar BadRequestException quando organizador não existe no banco (FK 23503)', async () => {
+      const fkError = new QueryFailedError('INSERT', [], { code: '23503' });
+      matchRepository.create.mockReturnValue(makeMatch());
+      matchRepository.save.mockRejectedValue(fkError);
+
+      await expect(service.create(ORGANIZER_ID, createDto)).rejects.toThrow(
+        BadRequestException,
+      );
     });
   });
 
