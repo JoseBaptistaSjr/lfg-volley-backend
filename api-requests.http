@@ -6,9 +6,9 @@
 # 4. Use os demais endpoints normalmente
 
 @baseUrl = http://localhost:3000/api/v1
-@supabaseUrl = https://ejosvsyjywysfwsfopim.supabase.co
-@supabaseAnonKey = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVqb3N2c3lqeXd5c2Z3c2ZvcGltIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY2MTk2ODQsImV4cCI6MjA5MjE5NTY4NH0.8SP-PS_jbaQDTx4IdZU-ejv-qORIJG5ItCM15rI1k6E
-@token = eyJhbGciOiJFUzI1NiIsImtpZCI6IjZiNmI5YmYxLTM1NmUtNGZkYy05NzkyLTY2ZmJiMDEwNjk0ZSIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2Vqb3N2c3lqeXd5c2Z3c2ZvcGltLnN1cGFiYXNlLmNvL2F1dGgvdjEiLCJzdWIiOiIyMGM1ODgzMC04ZTkxLTRkYmQtOTI4NC1kZDBjMmRiZWE3NzgiLCJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzc3NTU1Nzk5LCJpYXQiOjE3Nzc1NTIxOTksImVtYWlsIjoidGVzdGVyQHZvbGV5LmNvbSIsInBob25lIjoiIiwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiZW1haWwiLCJwcm92aWRlcnMiOlsiZW1haWwiXX0sInVzZXJfbWV0YWRhdGEiOnsiZW1haWxfdmVyaWZpZWQiOnRydWV9LCJyb2xlIjoiYXV0aGVudGljYXRlZCIsImFhbCI6ImFhbDEiLCJhbXIiOlt7Im1ldGhvZCI6InBhc3N3b3JkIiwidGltZXN0YW1wIjoxNzc3NTUyMTk5fV0sInNlc3Npb25faWQiOiI2MGI4ZjJhZi1mOTEzLTQyOTQtODI2Ni05NDQ5ZmRiYWM2NjIiLCJpc19hbm9ueW1vdXMiOmZhbHNlfQ.eVk0pEvlIa2ATHaLOuj-8_Yel5Vm2FejmX1zFR0jzyicsfnbiU7Fm3lgEeeNWoGBaSVaeWng6nKwtEqxPn0Pmg
+@supabaseUrl = https://SEU_PROJETO.supabase.co
+@supabaseAnonKey = SEU_ANON_KEY
+@token = SEU_JWT_AQUI
 @token2 = JWT_DO_SEGUNDO_USUARIO_AQUI
 @matchId = UUID_DA_PARTIDA_AQUI
 
@@ -22,8 +22,8 @@ Content-Type: application/json
 apikey: {{supabaseAnonKey}}
 
 {
-  "email": "tester@voley.com",
-  "password": "teste123"
+  "email": "USUARIO1@EMAIL.COM",
+  "password": "SENHA_USUARIO1"
 }
 
 ### 2. Cadastro — criar conta de teste com email/senha
@@ -32,19 +32,19 @@ Content-Type: application/json
 apikey: {{supabaseAnonKey}}
 
 {
-  "email": "tester@voley.com",
-  "password": "teste123"
+  "email": "USUARIO1@EMAIL.COM",
+  "password": "SENHA_USUARIO1"
 }
 
 ### 3. Login — usuário 2 (copie o access_token para @token2)
-# Criar o segundo usuário pelo Supabase Dashboard ou via request #2 com outro email
+# Criar o segundo usuário pelo Supabase Dashboard ou via request #4 com outro email
 POST {{supabaseUrl}}/auth/v1/token?grant_type=password
 Content-Type: application/json
 apikey: {{supabaseAnonKey}}
 
 {
-  "email": "segundo@email.com",
-  "password": "senha123"
+  "email": "USUARIO2@EMAIL.COM",
+  "password": "SENHA_USUARIO2"
 }
 
 ### 4. Cadastro — segundo usuário
@@ -53,8 +53,8 @@ Content-Type: application/json
 apikey: {{supabaseAnonKey}}
 
 {
-  "email": "segundo@email.com",
-  "password": "senha123"
+  "email": "USUARIO2@EMAIL.COM",
+  "password": "SENHA_USUARIO2"
 }
 
 ### ── HEALTH ──────────────────────────────────────────────────────────────
@@ -73,11 +73,11 @@ Authorization: Bearer {{token}}
 
 ### 8. PATCH /users/me — atualização válida
 PATCH {{baseUrl}}/users/me
-Authorization: Bearer {{token}}
+Authorization: Bearer {{token2}}
 Content-Type: application/json
 
 {
-  "name": "João",
+  "name": "Kleidson da Silva",
   "city": "São Paulo",
   "self_level": "INTERMEDIATE",
   "positions": ["setter", "libero"]
@@ -178,7 +178,7 @@ Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "title": "Título atualizado",
+  "title": "Título atualizado2",
   "location_name": "Nova Quadra",
   "cost_per_player": 20.00
 }
