@@ -9,7 +9,5 @@ import { MatchesController } from './matches.controller';
   imports: [TypeOrmModule.forFeature([Match, MatchPlayer])],
   controllers: [MatchesController],
   providers: [MatchesService],
-  // MatchesService exportado para uso futuro no MatchPlayersModule (Etapa 05)
-  exports: [MatchesService],
 })
 export class MatchesModule {}
