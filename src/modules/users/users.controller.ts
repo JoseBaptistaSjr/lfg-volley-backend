@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Patch } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { IAuthUser } from '../../common/types/auth-user.interface';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UserResponseDto } from './dto/user-response.dto';
+import { PlayerStatsResponseDto } from './dto/player-stats-response.dto';
 
 @Controller('users')
 export class UsersController {
@@ -24,5 +25,15 @@ export class UsersController {
     @Body() dto: UpdateUserDto,
   ): Promise<UserResponseDto> {
     return this.usersService.updateMe(user.id, dto);
+  }
+
+  // ATENÇÃO: este endpoint deve ser declarado APÓS @Get('me') e @Patch('me').
+  // NestJS resolve rotas por ordem de declaração — rota estática ('me') deve
+  // vir antes da rota dinâmica (':userId') para evitar conflito de matching.
+  @Get(':userId/stats')
+  async getPlayerStats(
+    @Param('userId', ParseUUIDPipe) userId: string,
+  ): Promise<PlayerStatsResponseDto> {
+    return this.usersService.getPlayerStats(userId);
   }
 }
