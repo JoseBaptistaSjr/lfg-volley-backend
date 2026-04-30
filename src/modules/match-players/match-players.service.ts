@@ -201,6 +201,10 @@ export class MatchPlayersService {
     await qr.connect();
     await qr.startTransaction();
 
+    // Armazena o id para reload fora da transação — evita rollback em transação
+    // já commitada caso o findOne de reload falhe após o commit.
+    let savedMatchPlayerId = '';
+
     try {
       // Lock pessimista: serializa leaves concorrentes
       const match = await qr.manager.findOne(Match, {
@@ -238,57 +242,50 @@ export class MatchPlayersService {
       matchPlayer.status = MatchPlayerStatus.CANCELLED;
       matchPlayer.position = null;
       await qr.manager.save(MatchPlayer, matchPlayer);
+      savedMatchPlayerId = matchPlayer.id;
 
-      if (!wasConfirmed) {
-        // Saiu da waitlist: sem promoção nem verificação de quórum
-        await qr.commitTransaction();
+      if (wasConfirmed) {
+        // Era CONFIRMED: promover primeiro da waitlist via método extraído
+        await this.promoteFirstFromWaitlist(matchId, qr.manager);
 
-        const refreshed = await this.matchPlayerRepository.findOne({
-          where: { id: matchPlayer.id },
-          relations: ['user'],
+        // Contar CONFIRMED após possível promoção
+        const confirmedAfter = await qr.manager.count(MatchPlayer, {
+          where: {
+            match: { id: matchId },
+            status: MatchPlayerStatus.CONFIRMED,
+          },
         });
 
-        return this.toDto(refreshed!);
-      }
-
-      // Era CONFIRMED: promover primeiro da waitlist via método extraído
-      await this.promoteFirstFromWaitlist(matchId, qr.manager);
-
-      // Contar CONFIRMED após possível promoção
-      const confirmedAfter = await qr.manager.count(MatchPlayer, {
-        where: {
-          match: { id: matchId },
-          status: MatchPlayerStatus.CONFIRMED,
-        },
-      });
-
-      // Se caiu abaixo do mínimo e partida estava CONFIRMED → OPEN
-      if (
-        confirmedAfter < match.min_players &&
-        match.status === MatchStatus.CONFIRMED
-      ) {
-        await qr.manager.update(Match, matchId, {
-          status: MatchStatus.OPEN,
-        });
-        this.logger.log(
-          `Partida ${matchId} abaixo do quórum mínimo — status → OPEN`,
-        );
+        // Se caiu abaixo do mínimo e partida estava CONFIRMED → OPEN
+        if (
+          confirmedAfter < match.min_players &&
+          match.status === MatchStatus.CONFIRMED
+        ) {
+          await qr.manager.update(Match, matchId, {
+            status: MatchStatus.OPEN,
+          });
+          this.logger.log(
+            `Partida ${matchId} abaixo do quórum mínimo — status → OPEN`,
+          );
+        }
       }
 
       await qr.commitTransaction();
-
-      const refreshed = await this.matchPlayerRepository.findOne({
-        where: { id: matchPlayer.id },
-        relations: ['user'],
-      });
-
-      return this.toDto(refreshed!);
     } catch (error) {
       await qr.rollbackTransaction();
       throw error;
     } finally {
       await qr.release();
     }
+
+    // Reload fora da transação: se falhar aqui, não há risco de chamar
+    // rollbackTransaction em uma transação já commitada.
+    const refreshed = await this.matchPlayerRepository.findOne({
+      where: { id: savedMatchPlayerId },
+      relations: ['user'],
+    });
+
+    return this.toDto(refreshed!);
   }
 
   // Toggle de pagamento de um jogador. Apenas o organizador pode alterar.
