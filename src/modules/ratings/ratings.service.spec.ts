@@ -157,7 +157,9 @@ describe('RatingsService', () => {
       mockMatchRepo.findOne.mockResolvedValue(
         makeMatch({ scheduled_at: futureDate }),
       );
-      mockMatchPlayerRepo.findOne.mockResolvedValueOnce(makeMatchPlayer(RATER_ID));
+      mockMatchPlayerRepo.findOne.mockResolvedValueOnce(
+        makeMatchPlayer(RATER_ID),
+      );
 
       await expect(
         service.create(MATCH_ID, RATER_ID, validDto),
@@ -168,7 +170,9 @@ describe('RatingsService', () => {
       mockMatchRepo.findOne.mockResolvedValue(
         makeMatch({ status: MatchStatus.OPEN }),
       );
-      mockMatchPlayerRepo.findOne.mockResolvedValueOnce(makeMatchPlayer(RATER_ID));
+      mockMatchPlayerRepo.findOne.mockResolvedValueOnce(
+        makeMatchPlayer(RATER_ID),
+      );
 
       await expect(
         service.create(MATCH_ID, RATER_ID, validDto),
@@ -179,7 +183,9 @@ describe('RatingsService', () => {
       mockMatchRepo.findOne.mockResolvedValue(
         makeMatch({ status: MatchStatus.CANCELLED }),
       );
-      mockMatchPlayerRepo.findOne.mockResolvedValueOnce(makeMatchPlayer(RATER_ID));
+      mockMatchPlayerRepo.findOne.mockResolvedValueOnce(
+        makeMatchPlayer(RATER_ID),
+      );
 
       await expect(
         service.create(MATCH_ID, RATER_ID, validDto),
@@ -208,7 +214,9 @@ describe('RatingsService', () => {
       mockMatchRepo.findOne.mockResolvedValue(
         makeMatch({ scheduled_at: outsideWindow }),
       );
-      mockMatchPlayerRepo.findOne.mockResolvedValueOnce(makeMatchPlayer(RATER_ID));
+      mockMatchPlayerRepo.findOne.mockResolvedValueOnce(
+        makeMatchPlayer(RATER_ID),
+      );
 
       await expect(
         service.create(MATCH_ID, RATER_ID, validDto),
@@ -217,7 +225,9 @@ describe('RatingsService', () => {
 
     it('deve lançar BadRequestException em auto-avaliação', async () => {
       mockMatchRepo.findOne.mockResolvedValue(makeMatch());
-      mockMatchPlayerRepo.findOne.mockResolvedValueOnce(makeMatchPlayer(RATER_ID));
+      mockMatchPlayerRepo.findOne.mockResolvedValueOnce(
+        makeMatchPlayer(RATER_ID),
+      );
 
       await expect(
         service.create(MATCH_ID, RATER_ID, { ...validDto, rated_id: RATER_ID }),
@@ -260,7 +270,9 @@ describe('RatingsService', () => {
       const result = await service.findByMatch(MATCH_ID, RATER_ID);
 
       expect(result).toHaveLength(1);
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+
+      // expect.objectContaining retorna `any` — supressão necessária nos aninhados.
+      /* eslint-disable @typescript-eslint/no-unsafe-assignment */
       expect(mockRatingRepo.find).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
@@ -268,6 +280,7 @@ describe('RatingsService', () => {
           }),
         }),
       );
+      /* eslint-enable @typescript-eslint/no-unsafe-assignment */
     });
 
     it('deve lançar NotFoundException se match não existe', async () => {

@@ -123,9 +123,7 @@ export class RatingsService {
     });
 
     if (existing) {
-      throw new ConflictException(
-        'Você já avaliou este jogador nesta partida',
-      );
+      throw new ConflictException('Você já avaliou este jogador nesta partida');
     }
 
     const rating = this.ratingRepository.create({

@@ -169,7 +169,8 @@ describe('UsersService', () => {
       matchPlayerRepository.count.mockResolvedValue(5);
       ratingRepository.count.mockResolvedValue(10);
       ratingRepository.manager = {
-        query: jest.fn()
+        query: jest
+          .fn()
           .mockResolvedValueOnce([
             { skill_vote: 'BALANCED', count: '6' },
             { skill_vote: 'ABOVE', count: '4' },
@@ -194,9 +195,9 @@ describe('UsersService', () => {
     it('deve lançar NotFoundException se usuário não existe', async () => {
       userRepository.findOne.mockResolvedValue(null);
 
-      await expect(
-        service.getPlayerStats('uuid-inexistente'),
-      ).rejects.toThrow(NotFoundException);
+      await expect(service.getPlayerStats('uuid-inexistente')).rejects.toThrow(
+        NotFoundException,
+      );
     });
   });
 });

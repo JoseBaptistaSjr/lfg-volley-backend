@@ -1,5 +1,8 @@
 import { IsEnum, IsUUID } from 'class-validator';
-import { SkillVote, ConductVote } from '../../../common/types/enums/rating.enums';
+import {
+  SkillVote,
+  ConductVote,
+} from '../../../common/types/enums/rating.enums';
 
 export class CreateRatingDto {
   @IsUUID()
