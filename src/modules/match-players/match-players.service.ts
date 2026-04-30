@@ -176,6 +176,15 @@ export class MatchPlayersService {
         throw new NotFoundException('Partida não encontrada');
       }
 
+      if (
+        match.status === MatchStatus.CANCELLED ||
+        match.status === MatchStatus.CLOSED
+      ) {
+        throw new BadRequestException(
+          'Não é possível sair de partida com status ' + match.status,
+        );
+      }
+
       const matchPlayer = await qr.manager.findOne(MatchPlayer, {
         where: {
           match: { id: matchId },

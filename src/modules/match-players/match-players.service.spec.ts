@@ -335,6 +335,28 @@ describe('MatchPlayersService', () => {
       );
       expect(mockQr.rollbackTransaction).toHaveBeenCalled();
     });
+
+    it('deve lançar BadRequestException se match está CANCELLED', async () => {
+      mockManager.findOne.mockResolvedValueOnce(
+        makeMatch({ status: MatchStatus.CANCELLED }),
+      );
+
+      await expect(service.leave(MATCH_ID, USER_ID)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(mockQr.rollbackTransaction).toHaveBeenCalled();
+    });
+
+    it('deve lançar BadRequestException se match está CLOSED', async () => {
+      mockManager.findOne.mockResolvedValueOnce(
+        makeMatch({ status: MatchStatus.CLOSED }),
+      );
+
+      await expect(service.leave(MATCH_ID, USER_ID)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(mockQr.rollbackTransaction).toHaveBeenCalled();
+    });
   });
 
   describe('listPlayers', () => {
