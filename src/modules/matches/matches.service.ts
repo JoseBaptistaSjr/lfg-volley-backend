@@ -110,7 +110,7 @@ export class MatchesService {
     try {
       const saved = await this.matchRepository.save(match);
       this.logger.log(`Partida criada: ${saved.id} por usuário ${userId}`);
-      return this.findOne(saved.id);
+      return this.findOne(saved.id, userId);
     } catch (error) {
       // Código 23503 = violação de FK no PostgreSQL.
       // Ocorre quando o organizador não tem registro em 'users' — chame GET /users/me antes.
@@ -301,7 +301,7 @@ export class MatchesService {
 
     await this.matchRepository.save(match);
 
-    return this.findOne(matchId);
+    return this.findOne(matchId, userId);
   }
 
   // Cancela uma partida mudando status para CANCELLED.
@@ -331,6 +331,6 @@ export class MatchesService {
     await this.matchRepository.save(match);
 
     // Recarregar via findOne para popular confirmed_count corretamente
-    return this.findOne(matchId);
+    return this.findOne(matchId, userId);
   }
 }

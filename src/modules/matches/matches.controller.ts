@@ -40,8 +40,9 @@ export class MatchesController {
   @Get(':id')
   async findOne(
     @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: IAuthUser,
   ): Promise<MatchResponseDto> {
-    return this.matchesService.findOne(id);
+    return this.matchesService.findOne(id, user.id);
   }
 
   @Patch(':id')
