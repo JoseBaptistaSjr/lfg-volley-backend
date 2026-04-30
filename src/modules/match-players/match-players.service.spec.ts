@@ -3,6 +3,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
@@ -90,6 +91,7 @@ describe('MatchPlayersService', () => {
   const mockMatchPlayerRepo = {
     findOne: jest.fn(),
     createQueryBuilder: jest.fn(),
+    save: jest.fn(),
   };
 
   const mockMatchRepo = {
@@ -425,6 +427,210 @@ describe('MatchPlayersService', () => {
       );
       /* eslint-enable @typescript-eslint/no-unsafe-assignment */
       expect(result).toHaveLength(0);
+    });
+  });
+
+  describe('updatePayment', () => {
+    it('deve alternar de PENDING para PAID', async () => {
+      const mp = makeMatchPlayer({ payment_status: PaymentStatus.PENDING });
+      mockMatchRepo.findOne.mockResolvedValue(makeMatch({ organizer_id: OTHER_USER_ID }));
+      mockMatchPlayerRepo.findOne.mockResolvedValue(mp);
+      mockMatchPlayerRepo.save.mockResolvedValue(mp);
+
+      const result = await service.updatePayment(MATCH_ID, USER_ID, OTHER_USER_ID);
+
+      expect(mockMatchPlayerRepo.save).toHaveBeenCalled();
+      expect(result.payment_status).toBe(PaymentStatus.PAID);
+    });
+
+    it('deve alternar de PAID para PENDING', async () => {
+      const mp = makeMatchPlayer({ payment_status: PaymentStatus.PAID });
+      mockMatchRepo.findOne.mockResolvedValue(makeMatch({ organizer_id: OTHER_USER_ID }));
+      mockMatchPlayerRepo.findOne.mockResolvedValue(mp);
+      mockMatchPlayerRepo.save.mockResolvedValue(mp);
+
+      const result = await service.updatePayment(MATCH_ID, USER_ID, OTHER_USER_ID);
+
+      expect(result.payment_status).toBe(PaymentStatus.PENDING);
+    });
+
+    it('deve lançar NotFoundException se match não existe', async () => {
+      mockMatchRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.updatePayment(MATCH_ID, USER_ID, OTHER_USER_ID),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('deve lançar ForbiddenException se não é o organizador', async () => {
+      mockMatchRepo.findOne.mockResolvedValue(
+        makeMatch({ organizer_id: OTHER_USER_ID }),
+      );
+
+      await expect(
+        service.updatePayment(MATCH_ID, USER_ID, USER_ID),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('deve lançar NotFoundException se jogador não está inscrito', async () => {
+      mockMatchRepo.findOne.mockResolvedValue(
+        makeMatch({ organizer_id: OTHER_USER_ID }),
+      );
+      mockMatchPlayerRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.updatePayment(MATCH_ID, USER_ID, OTHER_USER_ID),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('removePlayer', () => {
+    it('deve remover CONFIRMED com promoção de waitlist', async () => {
+      const waitlisted = makeMatchPlayer({
+        id: 'mp-uuid-003',
+        user_id: 'user-uuid-003',
+        status: MatchPlayerStatus.WAITLIST,
+        position: 1,
+      });
+      mockManager.findOne
+        .mockResolvedValueOnce(makeMatch({ organizer_id: OTHER_USER_ID, status: MatchStatus.CONFIRMED }))
+        .mockResolvedValueOnce(makeMatchPlayer())
+        .mockResolvedValueOnce(waitlisted);
+      mockManager.save.mockResolvedValue(makeMatchPlayer({ status: MatchPlayerStatus.REMOVED }));
+      mockManager.count.mockResolvedValue(12);
+      mockMatchPlayerRepo.findOne.mockResolvedValue(
+        makeMatchPlayer({ status: MatchPlayerStatus.REMOVED }),
+      );
+
+      const result = await service.removePlayer(MATCH_ID, USER_ID, OTHER_USER_ID);
+
+      expect(mockManager.save).toHaveBeenCalledTimes(2); // remove + promove
+      expect(result.status).toBe(MatchPlayerStatus.REMOVED);
+    });
+
+    it('deve remover sem waitlist sem alterar match', async () => {
+      mockManager.findOne
+        .mockResolvedValueOnce(makeMatch({ organizer_id: OTHER_USER_ID, status: MatchStatus.CONFIRMED }))
+        .mockResolvedValueOnce(makeMatchPlayer())
+        .mockResolvedValueOnce(null);
+      mockManager.save.mockResolvedValue(makeMatchPlayer());
+      mockManager.count.mockResolvedValue(12);
+      mockMatchPlayerRepo.findOne.mockResolvedValue(
+        makeMatchPlayer({ status: MatchPlayerStatus.REMOVED }),
+      );
+
+      await service.removePlayer(MATCH_ID, USER_ID, OTHER_USER_ID);
+
+      expect(mockManager.update).not.toHaveBeenCalled();
+    });
+
+    it('deve lançar ForbiddenException se não é o organizador', async () => {
+      mockManager.findOne.mockResolvedValueOnce(
+        makeMatch({ organizer_id: OTHER_USER_ID }),
+      );
+
+      await expect(
+        service.removePlayer(MATCH_ID, USER_ID, USER_ID),
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockQr.rollbackTransaction).toHaveBeenCalled();
+    });
+
+    it('deve lançar BadRequestException se match está CANCELLED', async () => {
+      mockManager.findOne.mockResolvedValueOnce(
+        makeMatch({ organizer_id: OTHER_USER_ID, status: MatchStatus.CANCELLED }),
+      );
+
+      await expect(
+        service.removePlayer(MATCH_ID, USER_ID, OTHER_USER_ID),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('deve lançar NotFoundException se jogador não está inscrito', async () => {
+      mockManager.findOne
+        .mockResolvedValueOnce(makeMatch({ organizer_id: OTHER_USER_ID }))
+        .mockResolvedValueOnce(null);
+
+      await expect(
+        service.removePlayer(MATCH_ID, USER_ID, OTHER_USER_ID),
+      ).rejects.toThrow(NotFoundException);
+      expect(mockQr.rollbackTransaction).toHaveBeenCalled();
+    });
+
+    it('deve reverter match para OPEN ao cair abaixo do quórum após remoção', async () => {
+      mockManager.findOne
+        .mockResolvedValueOnce(makeMatch({ organizer_id: OTHER_USER_ID, status: MatchStatus.CONFIRMED }))
+        .mockResolvedValueOnce(makeMatchPlayer())
+        .mockResolvedValueOnce(null);
+      mockManager.save.mockResolvedValue(makeMatchPlayer());
+      mockManager.count.mockResolvedValue(10);
+      mockMatchPlayerRepo.findOne.mockResolvedValue(makeMatchPlayer());
+
+      await service.removePlayer(MATCH_ID, USER_ID, OTHER_USER_ID);
+
+      expect(mockManager.update).toHaveBeenCalledWith(
+        Match,
+        MATCH_ID,
+        { status: MatchStatus.OPEN },
+      );
+    });
+  });
+
+  describe('promotePlayer', () => {
+    it('deve promover WAITLIST→CONFIRMED e transitar match OPEN→CONFIRMED', async () => {
+      const waitlistMp = makeMatchPlayer({
+        status: MatchPlayerStatus.WAITLIST,
+        position: 1,
+      });
+      mockManager.findOne
+        .mockResolvedValueOnce(makeMatch({ organizer_id: OTHER_USER_ID, status: MatchStatus.OPEN }))
+        .mockResolvedValueOnce(waitlistMp);
+      mockManager.save.mockResolvedValue(
+        makeMatchPlayer({ status: MatchPlayerStatus.CONFIRMED }),
+      );
+      mockManager.count.mockResolvedValue(12);
+      mockMatchPlayerRepo.findOne.mockResolvedValue(
+        makeMatchPlayer({ status: MatchPlayerStatus.CONFIRMED }),
+      );
+
+      const result = await service.promotePlayer(MATCH_ID, USER_ID, OTHER_USER_ID);
+
+      expect(mockManager.update).toHaveBeenCalledWith(
+        Match,
+        MATCH_ID,
+        { status: MatchStatus.CONFIRMED },
+      );
+      expect(result.status).toBe(MatchPlayerStatus.CONFIRMED);
+    });
+
+    it('deve lançar BadRequestException se jogador já está CONFIRMED', async () => {
+      mockManager.findOne
+        .mockResolvedValueOnce(makeMatch({ organizer_id: OTHER_USER_ID }))
+        .mockResolvedValueOnce(makeMatchPlayer({ status: MatchPlayerStatus.CONFIRMED }));
+
+      await expect(
+        service.promotePlayer(MATCH_ID, USER_ID, OTHER_USER_ID),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockQr.rollbackTransaction).toHaveBeenCalled();
+    });
+
+    it('deve lançar BadRequestException se jogador está CANCELLED', async () => {
+      mockManager.findOne
+        .mockResolvedValueOnce(makeMatch({ organizer_id: OTHER_USER_ID }))
+        .mockResolvedValueOnce(makeMatchPlayer({ status: MatchPlayerStatus.CANCELLED }));
+
+      await expect(
+        service.promotePlayer(MATCH_ID, USER_ID, OTHER_USER_ID),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('deve lançar ForbiddenException se não é o organizador', async () => {
+      mockManager.findOne.mockResolvedValueOnce(
+        makeMatch({ organizer_id: OTHER_USER_ID }),
+      );
+
+      await expect(
+        service.promotePlayer(MATCH_ID, USER_ID, USER_ID),
+      ).rejects.toThrow(ForbiddenException);
     });
   });
 });
