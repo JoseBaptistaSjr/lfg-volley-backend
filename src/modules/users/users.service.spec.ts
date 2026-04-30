@@ -4,6 +4,8 @@ import { Repository } from 'typeorm';
 import { NotFoundException } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { User } from '../../database/entities/user.entity';
+import { MatchPlayer } from '../../database/entities/match-player.entity';
+import { Rating } from '../../database/entities/rating.entity';
 import { IAuthUser } from '../../common/types/auth-user.interface';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { PlayerLevel } from '../../common/types/enums/user.enums';
@@ -33,6 +35,8 @@ const makeUserEntity = (overrides: Partial<User> = {}): User => ({
 describe('UsersService', () => {
   let service: UsersService;
   let userRepository: jest.Mocked<Repository<User>>;
+  let matchPlayerRepository: { count: jest.Mock };
+  let ratingRepository: { count: jest.Mock; manager: { query: jest.Mock } };
 
   beforeEach(async () => {
     const mockRepository = {
@@ -41,12 +45,26 @@ describe('UsersService', () => {
       save: jest.fn(),
     };
 
+    matchPlayerRepository = { count: jest.fn() };
+    ratingRepository = {
+      count: jest.fn(),
+      manager: { query: jest.fn().mockResolvedValue([]) },
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         UsersService,
         {
           provide: getRepositoryToken(User),
           useValue: mockRepository,
+        },
+        {
+          provide: getRepositoryToken(MatchPlayer),
+          useValue: matchPlayerRepository,
+        },
+        {
+          provide: getRepositoryToken(Rating),
+          useValue: ratingRepository,
         },
       ],
     }).compile();
@@ -122,6 +140,62 @@ describe('UsersService', () => {
 
       await expect(
         service.updateMe('uuid-inexistente', { name: 'Teste' }),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('getPlayerStats', () => {
+    it('deve retornar estatísticas zeradas para jogador sem histórico', async () => {
+      userRepository.findOne.mockResolvedValue(makeUserEntity());
+      matchPlayerRepository.count.mockResolvedValue(0);
+      ratingRepository.count.mockResolvedValue(0);
+      ratingRepository.manager = {
+        query: jest.fn().mockResolvedValue([]),
+      } as never;
+
+      const result = await service.getPlayerStats('uuid-test-123');
+
+      expect(result.total_matches).toBe(0);
+      expect(result.total_ratings_received).toBe(0);
+      expect(result.skill_votes.below).toBe(0);
+      expect(result.skill_votes.balanced).toBe(0);
+      expect(result.skill_votes.above).toBe(0);
+      expect(result.conduct_votes.up).toBe(0);
+      expect(result.conduct_votes.down).toBe(0);
+    });
+
+    it('deve retornar estatísticas agregadas corretamente', async () => {
+      userRepository.findOne.mockResolvedValue(makeUserEntity());
+      matchPlayerRepository.count.mockResolvedValue(5);
+      ratingRepository.count.mockResolvedValue(10);
+      ratingRepository.manager = {
+        query: jest.fn()
+          .mockResolvedValueOnce([
+            { skill_vote: 'BALANCED', count: '6' },
+            { skill_vote: 'ABOVE', count: '4' },
+          ])
+          .mockResolvedValueOnce([
+            { conduct_vote: 'UP', count: '8' },
+            { conduct_vote: 'DOWN', count: '2' },
+          ]),
+      } as never;
+
+      const result = await service.getPlayerStats('uuid-test-123');
+
+      expect(result.total_matches).toBe(5);
+      expect(result.total_ratings_received).toBe(10);
+      expect(result.skill_votes.balanced).toBe(6);
+      expect(result.skill_votes.above).toBe(4);
+      expect(result.skill_votes.below).toBe(0);
+      expect(result.conduct_votes.up).toBe(8);
+      expect(result.conduct_votes.down).toBe(2);
+    });
+
+    it('deve lançar NotFoundException se usuário não existe', async () => {
+      userRepository.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.getPlayerStats('uuid-inexistente'),
       ).rejects.toThrow(NotFoundException);
     });
   });
