@@ -352,6 +352,12 @@ export class MatchPlayersService {
         throw new NotFoundException('Partida não encontrada');
       }
 
+      if (match.organizer_id !== organizerId) {
+        throw new ForbiddenException(
+          'Apenas o organizador pode remover jogadores',
+        );
+      }
+
       if (
         match.status !== MatchStatus.OPEN &&
         match.status !== MatchStatus.CONFIRMED
@@ -359,12 +365,6 @@ export class MatchPlayersService {
         throw new BadRequestException(
           'Não é possível remover jogador de partida com status ' +
             match.status,
-        );
-      }
-
-      if (match.organizer_id !== organizerId) {
-        throw new ForbiddenException(
-          'Apenas o organizador pode remover jogadores',
         );
       }
 
@@ -448,6 +448,12 @@ export class MatchPlayersService {
         throw new NotFoundException('Partida não encontrada');
       }
 
+      if (match.organizer_id !== organizerId) {
+        throw new ForbiddenException(
+          'Apenas o organizador pode promover jogadores',
+        );
+      }
+
       if (
         match.status !== MatchStatus.OPEN &&
         match.status !== MatchStatus.CONFIRMED
@@ -455,12 +461,6 @@ export class MatchPlayersService {
         throw new BadRequestException(
           'Não é possível promover jogador em partida com status ' +
             match.status,
-        );
-      }
-
-      if (match.organizer_id !== organizerId) {
-        throw new ForbiddenException(
-          'Apenas o organizador pode promover jogadores',
         );
       }
 
