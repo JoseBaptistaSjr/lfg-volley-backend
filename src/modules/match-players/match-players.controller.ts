@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
 } from '@nestjs/common';
 import { MatchPlayersService } from './match-players.service';
@@ -40,5 +41,36 @@ export class MatchPlayersController {
     @Param('matchId', ParseUUIDPipe) matchId: string,
   ): Promise<MatchPlayerResponseDto[]> {
     return this.matchPlayersService.listPlayers(matchId);
+  }
+
+  // Toggle de pagamento de um jogador (PENDING ↔ PAID). Apenas organizador.
+  @Patch(':userId/payment')
+  async updatePayment(
+    @Param('matchId', ParseUUIDPipe) matchId: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @CurrentUser() organizer: IAuthUser,
+  ): Promise<MatchPlayerResponseDto> {
+    return this.matchPlayersService.updatePayment(matchId, userId, organizer.id);
+  }
+
+  // Remove um jogador da partida. Apenas organizador.
+  // NÃO é o mesmo DELETE que leave (sair) — este é remoção pelo organizador.
+  @Delete(':userId')
+  async removePlayer(
+    @Param('matchId', ParseUUIDPipe) matchId: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @CurrentUser() organizer: IAuthUser,
+  ): Promise<MatchPlayerResponseDto> {
+    return this.matchPlayersService.removePlayer(matchId, userId, organizer.id);
+  }
+
+  // Promove manualmente um jogador da waitlist para CONFIRMED. Apenas organizador.
+  @Patch(':userId/promote')
+  async promotePlayer(
+    @Param('matchId', ParseUUIDPipe) matchId: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @CurrentUser() organizer: IAuthUser,
+  ): Promise<MatchPlayerResponseDto> {
+    return this.matchPlayersService.promotePlayer(matchId, userId, organizer.id);
   }
 }
