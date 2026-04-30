@@ -306,6 +306,16 @@ export class MatchPlayersService {
       );
     }
 
+    if (
+      match.status === MatchStatus.CANCELLED ||
+      match.status === MatchStatus.CLOSED
+    ) {
+      throw new BadRequestException(
+        'Não é possível atualizar pagamento em partida com status ' +
+          match.status,
+      );
+    }
+
     const matchPlayer = await this.matchPlayerRepository.findOne({
       where: {
         match: { id: matchId },
