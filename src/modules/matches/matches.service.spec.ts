@@ -52,6 +52,10 @@ describe('MatchesService', () => {
     findOne: jest.Mock;
     createQueryBuilder: jest.Mock;
   }>;
+  let matchPlayerRepository: {
+    count: jest.Mock;
+    manager: { query: jest.Mock };
+  };
 
   beforeEach(async () => {
     const mockQueryBuilder = {
@@ -71,8 +75,8 @@ describe('MatchesService', () => {
       createQueryBuilder: jest.fn().mockReturnValue(mockQueryBuilder),
     };
 
-    // Mock do MatchPlayerRepository injetado no MatchesService para confirmed_count
-    const matchPlayerRepository = {
+    // Exposto no escopo do describe para permitir asserções nos testes de findOne
+    matchPlayerRepository = {
       count: jest.fn().mockResolvedValue(0),
       manager: {
         query: jest.fn().mockResolvedValue([]),
@@ -326,6 +330,62 @@ describe('MatchesService', () => {
       await expect(service.cancel(MATCH_ID, ORGANIZER_ID)).rejects.toThrow(
         BadRequestException,
       );
+    });
+  });
+
+  describe('findOne com filtro de campos sensíveis', () => {
+    const PIX_KEY = 'pix@email.com';
+    const WHATSAPP = 'https://chat.whatsapp.com/abc123';
+    const CONFIRMED_USER_ID = 'confirmed-uuid-002';
+    const ANONYMOUS_USER_ID = 'anon-uuid-003';
+
+    const makeMatchWithPix = () =>
+      makeMatch({ organizer_id: ORGANIZER_ID, pix_key: PIX_KEY, whatsapp_group_url: WHATSAPP });
+
+    it('organizador vê pix_key sem query adicional de count', async () => {
+      matchRepository.findOne.mockResolvedValue(makeMatchWithPix());
+      // Apenas 1 count: confirmed_count geral. Sem segundo count para requesterId.
+      matchPlayerRepository.count.mockResolvedValueOnce(5);
+
+      const result = await service.findOne(MATCH_ID, ORGANIZER_ID);
+
+      expect(matchPlayerRepository.count).toHaveBeenCalledTimes(1);
+      expect(result.pix_key).toBe(PIX_KEY);
+      expect(result.whatsapp_group_url).toBe(WHATSAPP);
+    });
+
+    it('jogador CONFIRMED vê pix_key', async () => {
+      matchRepository.findOne.mockResolvedValue(makeMatchWithPix());
+      matchPlayerRepository.count
+        .mockResolvedValueOnce(5) // confirmed_count geral
+        .mockResolvedValueOnce(1); // requesterId é CONFIRMED
+
+      const result = await service.findOne(MATCH_ID, CONFIRMED_USER_ID);
+
+      expect(matchPlayerRepository.count).toHaveBeenCalledTimes(2);
+      expect(result.pix_key).toBe(PIX_KEY);
+    });
+
+    it('jogador não inscrito NÃO vê pix_key', async () => {
+      matchRepository.findOne.mockResolvedValue(makeMatchWithPix());
+      matchPlayerRepository.count
+        .mockResolvedValueOnce(5) // confirmed_count geral
+        .mockResolvedValueOnce(0); // requesterId NÃO é CONFIRMED
+
+      const result = await service.findOne(MATCH_ID, ANONYMOUS_USER_ID);
+
+      expect(result.pix_key).toBeNull();
+      expect(result.whatsapp_group_url).toBeNull();
+    });
+
+    it('sem requesterId NÃO vê pix_key e não faz query adicional', async () => {
+      matchRepository.findOne.mockResolvedValue(makeMatchWithPix());
+      matchPlayerRepository.count.mockResolvedValueOnce(5); // só confirmed_count
+
+      const result = await service.findOne(MATCH_ID);
+
+      expect(matchPlayerRepository.count).toHaveBeenCalledTimes(1);
+      expect(result.pix_key).toBeNull();
     });
   });
 });
