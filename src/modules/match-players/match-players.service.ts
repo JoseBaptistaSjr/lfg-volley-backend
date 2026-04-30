@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { plainToInstance } from 'class-transformer';
 import { MatchPlayer } from '../../database/entities/match-player.entity';
 import { Match } from '../../database/entities/match.entity';
@@ -33,6 +33,35 @@ export class MatchPlayersService {
     return plainToInstance(MatchPlayerResponseDto, mp, {
       excludeExtraneousValues: true,
     });
+  }
+
+  // Promove o primeiro jogador da waitlist para CONFIRMED.
+  // Recebe o EntityManager da transação do chamador — NÃO usa o repository
+  // injetado para garantir atomicidade com a transação em andamento.
+  // Retorna true se promoveu alguém, false se waitlist estava vazia.
+  private async promoteFirstFromWaitlist(
+    matchId: string,
+    manager: EntityManager,
+  ): Promise<boolean> {
+    const next = await manager.findOne(MatchPlayer, {
+      where: {
+        match: { id: matchId },
+        status: MatchPlayerStatus.WAITLIST,
+      },
+      order: { position: 'ASC' },
+    });
+
+    if (!next) return false;
+
+    next.status = MatchPlayerStatus.CONFIRMED;
+    next.position = null;
+    await manager.save(MatchPlayer, next);
+
+    this.logger.log(
+      `Jogador ${next.user_id} promovido da waitlist na partida ${matchId}`,
+    );
+
+    return true;
   }
 
   // Entra em uma partida. Se há vagas → CONFIRMED. Se lotado → WAITLIST.
