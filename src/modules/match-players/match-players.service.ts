@@ -10,11 +10,13 @@ import { DataSource, In, Repository } from 'typeorm';
 import { plainToInstance } from 'class-transformer';
 import { MatchPlayer } from '../../database/entities/match-player.entity';
 import { Match } from '../../database/entities/match.entity';
+import { User } from '../../database/entities/user.entity';
 import {
   MatchPlayerStatus,
   MatchStatus,
   PaymentStatus,
 } from '../../common/types/enums/match.enums';
+import type { IAuthUser } from '../../common/types/auth-user.interface';
 import { MatchPlayerResponseDto } from './dto/match-player-response.dto';
 
 @Injectable()
@@ -38,12 +40,34 @@ export class MatchPlayersService {
   // Entra em uma partida. Se há vagas → CONFIRMED. Se lotado → WAITLIST.
   // Se o usuário já entrou e saiu (CANCELLED/REMOVED) → reativa o registro.
   // Lock pessimista serializa joins concorrentes evitando ultrapassar max_players.
-  async join(matchId: string, userId: string): Promise<MatchPlayerResponseDto> {
+  async join(
+    matchId: string,
+    authUser: IAuthUser,
+  ): Promise<MatchPlayerResponseDto> {
     const qr = this.dataSource.createQueryRunner();
     await qr.connect();
     await qr.startTransaction();
 
     try {
+      // Garantir que o registro do usuário existe no banco.
+      // O cliente deve chamar /users/me após login, mas qualquer endpoint que
+      // cria referências ao usuário precisa garantir isso para ser robusto.
+      const userExists = await qr.manager.findOne(User, {
+        where: { id: authUser.id },
+      });
+      if (!userExists) {
+        const newUser = qr.manager.create(User, {
+          id: authUser.id,
+          email: authUser.email,
+          name: authUser.name,
+          avatar_url: authUser.avatar_url,
+        });
+        await qr.manager.save(User, newUser);
+        this.logger.log(
+          `Usuário ${authUser.email} criado automaticamente no join`,
+        );
+      }
+
       // Lock pessimista: serializa joins concorrentes
       const match = await qr.manager.findOne(Match, {
         where: { id: matchId },
@@ -65,7 +89,7 @@ export class MatchPlayersService {
 
       // Verificar se já existe registro para este par (match, user)
       const existing = await qr.manager.findOne(MatchPlayer, {
-        where: { match: { id: matchId }, user: { id: userId } },
+        where: { match: { id: matchId }, user: { id: authUser.id } },
       });
 
       if (
@@ -114,7 +138,7 @@ export class MatchPlayersService {
         // Criar novo registro
         const created = qr.manager.create(MatchPlayer, {
           match: { id: matchId },
-          user: { id: userId },
+          user: { id: authUser.id },
           status: newStatus,
           position: newPosition,
           payment_status: PaymentStatus.PENDING,

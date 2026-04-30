@@ -22,7 +22,7 @@ export class MatchPlayersController {
     @Param('matchId', ParseUUIDPipe) matchId: string,
     @CurrentUser() user: IAuthUser,
   ): Promise<MatchPlayerResponseDto> {
-    return this.matchPlayersService.join(matchId, user.id);
+    return this.matchPlayersService.join(matchId, user);
   }
 
   // Sai da partida. Promove primeiro waitlisted se o jogador era CONFIRMED.
