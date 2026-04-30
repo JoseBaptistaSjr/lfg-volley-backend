@@ -9,6 +9,7 @@ import supabaseConfig from './config/supabase.config';
 import { UsersModule } from './modules/users/users.module';
 import { MatchesModule } from './modules/matches/matches.module';
 import { MatchPlayersModule } from './modules/match-players/match-players.module';
+import { RatingsModule } from './modules/ratings/ratings.module';
 import { SupabaseAuthGuard } from './common/guards/supabase-auth.guard';
 import { TransformResponseInterceptor } from './common/interceptors/transform-response.interceptor';
 import { GlobalExceptionFilter } from './common/filters/http-exception.filter';
@@ -41,6 +42,7 @@ import { AppService } from './app.service';
     UsersModule,
     MatchesModule,
     MatchPlayersModule,
+    RatingsModule,
   ],
   controllers: [AppController],
   providers: [
