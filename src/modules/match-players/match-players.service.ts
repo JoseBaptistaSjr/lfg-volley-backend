@@ -357,7 +357,8 @@ export class MatchPlayersService {
         match.status !== MatchStatus.CONFIRMED
       ) {
         throw new BadRequestException(
-          'Não é possível remover jogador de partida com status ' + match.status,
+          'Não é possível remover jogador de partida com status ' +
+            match.status,
         );
       }
 
@@ -452,7 +453,8 @@ export class MatchPlayersService {
         match.status !== MatchStatus.CONFIRMED
       ) {
         throw new BadRequestException(
-          'Não é possível promover jogador em partida com status ' + match.status,
+          'Não é possível promover jogador em partida com status ' +
+            match.status,
         );
       }
 

@@ -340,7 +340,11 @@ describe('MatchesService', () => {
     const ANONYMOUS_USER_ID = 'anon-uuid-003';
 
     const makeMatchWithPix = () =>
-      makeMatch({ organizer_id: ORGANIZER_ID, pix_key: PIX_KEY, whatsapp_group_url: WHATSAPP });
+      makeMatch({
+        organizer_id: ORGANIZER_ID,
+        pix_key: PIX_KEY,
+        whatsapp_group_url: WHATSAPP,
+      });
 
     it('organizador vê pix_key sem query adicional de count', async () => {
       matchRepository.findOne.mockResolvedValue(makeMatchWithPix());

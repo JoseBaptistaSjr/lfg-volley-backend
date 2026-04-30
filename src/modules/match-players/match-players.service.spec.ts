@@ -433,11 +433,17 @@ describe('MatchPlayersService', () => {
   describe('updatePayment', () => {
     it('deve alternar de PENDING para PAID', async () => {
       const mp = makeMatchPlayer({ payment_status: PaymentStatus.PENDING });
-      mockMatchRepo.findOne.mockResolvedValue(makeMatch({ organizer_id: OTHER_USER_ID }));
+      mockMatchRepo.findOne.mockResolvedValue(
+        makeMatch({ organizer_id: OTHER_USER_ID }),
+      );
       mockMatchPlayerRepo.findOne.mockResolvedValue(mp);
       mockMatchPlayerRepo.save.mockResolvedValue(mp);
 
-      const result = await service.updatePayment(MATCH_ID, USER_ID, OTHER_USER_ID);
+      const result = await service.updatePayment(
+        MATCH_ID,
+        USER_ID,
+        OTHER_USER_ID,
+      );
 
       expect(mockMatchPlayerRepo.save).toHaveBeenCalled();
       expect(result.payment_status).toBe(PaymentStatus.PAID);
@@ -445,11 +451,17 @@ describe('MatchPlayersService', () => {
 
     it('deve alternar de PAID para PENDING', async () => {
       const mp = makeMatchPlayer({ payment_status: PaymentStatus.PAID });
-      mockMatchRepo.findOne.mockResolvedValue(makeMatch({ organizer_id: OTHER_USER_ID }));
+      mockMatchRepo.findOne.mockResolvedValue(
+        makeMatch({ organizer_id: OTHER_USER_ID }),
+      );
       mockMatchPlayerRepo.findOne.mockResolvedValue(mp);
       mockMatchPlayerRepo.save.mockResolvedValue(mp);
 
-      const result = await service.updatePayment(MATCH_ID, USER_ID, OTHER_USER_ID);
+      const result = await service.updatePayment(
+        MATCH_ID,
+        USER_ID,
+        OTHER_USER_ID,
+      );
 
       expect(result.payment_status).toBe(PaymentStatus.PENDING);
     });
@@ -493,16 +505,27 @@ describe('MatchPlayersService', () => {
         position: 1,
       });
       mockManager.findOne
-        .mockResolvedValueOnce(makeMatch({ organizer_id: OTHER_USER_ID, status: MatchStatus.CONFIRMED }))
+        .mockResolvedValueOnce(
+          makeMatch({
+            organizer_id: OTHER_USER_ID,
+            status: MatchStatus.CONFIRMED,
+          }),
+        )
         .mockResolvedValueOnce(makeMatchPlayer())
         .mockResolvedValueOnce(waitlisted);
-      mockManager.save.mockResolvedValue(makeMatchPlayer({ status: MatchPlayerStatus.REMOVED }));
+      mockManager.save.mockResolvedValue(
+        makeMatchPlayer({ status: MatchPlayerStatus.REMOVED }),
+      );
       mockManager.count.mockResolvedValue(12);
       mockMatchPlayerRepo.findOne.mockResolvedValue(
         makeMatchPlayer({ status: MatchPlayerStatus.REMOVED }),
       );
 
-      const result = await service.removePlayer(MATCH_ID, USER_ID, OTHER_USER_ID);
+      const result = await service.removePlayer(
+        MATCH_ID,
+        USER_ID,
+        OTHER_USER_ID,
+      );
 
       expect(mockManager.save).toHaveBeenCalledTimes(2); // remove + promove
       expect(result.status).toBe(MatchPlayerStatus.REMOVED);
@@ -510,7 +533,12 @@ describe('MatchPlayersService', () => {
 
     it('deve remover sem waitlist sem alterar match', async () => {
       mockManager.findOne
-        .mockResolvedValueOnce(makeMatch({ organizer_id: OTHER_USER_ID, status: MatchStatus.CONFIRMED }))
+        .mockResolvedValueOnce(
+          makeMatch({
+            organizer_id: OTHER_USER_ID,
+            status: MatchStatus.CONFIRMED,
+          }),
+        )
         .mockResolvedValueOnce(makeMatchPlayer())
         .mockResolvedValueOnce(null);
       mockManager.save.mockResolvedValue(makeMatchPlayer());
@@ -537,7 +565,10 @@ describe('MatchPlayersService', () => {
 
     it('deve lançar BadRequestException se match está CANCELLED', async () => {
       mockManager.findOne.mockResolvedValueOnce(
-        makeMatch({ organizer_id: OTHER_USER_ID, status: MatchStatus.CANCELLED }),
+        makeMatch({
+          organizer_id: OTHER_USER_ID,
+          status: MatchStatus.CANCELLED,
+        }),
       );
 
       await expect(
@@ -558,7 +589,12 @@ describe('MatchPlayersService', () => {
 
     it('deve reverter match para OPEN ao cair abaixo do quórum após remoção', async () => {
       mockManager.findOne
-        .mockResolvedValueOnce(makeMatch({ organizer_id: OTHER_USER_ID, status: MatchStatus.CONFIRMED }))
+        .mockResolvedValueOnce(
+          makeMatch({
+            organizer_id: OTHER_USER_ID,
+            status: MatchStatus.CONFIRMED,
+          }),
+        )
         .mockResolvedValueOnce(makeMatchPlayer())
         .mockResolvedValueOnce(null);
       mockManager.save.mockResolvedValue(makeMatchPlayer());
@@ -567,11 +603,9 @@ describe('MatchPlayersService', () => {
 
       await service.removePlayer(MATCH_ID, USER_ID, OTHER_USER_ID);
 
-      expect(mockManager.update).toHaveBeenCalledWith(
-        Match,
-        MATCH_ID,
-        { status: MatchStatus.OPEN },
-      );
+      expect(mockManager.update).toHaveBeenCalledWith(Match, MATCH_ID, {
+        status: MatchStatus.OPEN,
+      });
     });
   });
 
@@ -582,7 +616,9 @@ describe('MatchPlayersService', () => {
         position: 1,
       });
       mockManager.findOne
-        .mockResolvedValueOnce(makeMatch({ organizer_id: OTHER_USER_ID, status: MatchStatus.OPEN }))
+        .mockResolvedValueOnce(
+          makeMatch({ organizer_id: OTHER_USER_ID, status: MatchStatus.OPEN }),
+        )
         .mockResolvedValueOnce(waitlistMp);
       mockManager.save.mockResolvedValue(
         makeMatchPlayer({ status: MatchPlayerStatus.CONFIRMED }),
@@ -592,20 +628,24 @@ describe('MatchPlayersService', () => {
         makeMatchPlayer({ status: MatchPlayerStatus.CONFIRMED }),
       );
 
-      const result = await service.promotePlayer(MATCH_ID, USER_ID, OTHER_USER_ID);
-
-      expect(mockManager.update).toHaveBeenCalledWith(
-        Match,
+      const result = await service.promotePlayer(
         MATCH_ID,
-        { status: MatchStatus.CONFIRMED },
+        USER_ID,
+        OTHER_USER_ID,
       );
+
+      expect(mockManager.update).toHaveBeenCalledWith(Match, MATCH_ID, {
+        status: MatchStatus.CONFIRMED,
+      });
       expect(result.status).toBe(MatchPlayerStatus.CONFIRMED);
     });
 
     it('deve lançar BadRequestException se jogador já está CONFIRMED', async () => {
       mockManager.findOne
         .mockResolvedValueOnce(makeMatch({ organizer_id: OTHER_USER_ID }))
-        .mockResolvedValueOnce(makeMatchPlayer({ status: MatchPlayerStatus.CONFIRMED }));
+        .mockResolvedValueOnce(
+          makeMatchPlayer({ status: MatchPlayerStatus.CONFIRMED }),
+        );
 
       await expect(
         service.promotePlayer(MATCH_ID, USER_ID, OTHER_USER_ID),
@@ -616,7 +656,9 @@ describe('MatchPlayersService', () => {
     it('deve lançar BadRequestException se jogador está CANCELLED', async () => {
       mockManager.findOne
         .mockResolvedValueOnce(makeMatch({ organizer_id: OTHER_USER_ID }))
-        .mockResolvedValueOnce(makeMatchPlayer({ status: MatchPlayerStatus.CANCELLED }));
+        .mockResolvedValueOnce(
+          makeMatchPlayer({ status: MatchPlayerStatus.CANCELLED }),
+        );
 
       await expect(
         service.promotePlayer(MATCH_ID, USER_ID, OTHER_USER_ID),

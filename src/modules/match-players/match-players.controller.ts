@@ -50,7 +50,11 @@ export class MatchPlayersController {
     @Param('userId', ParseUUIDPipe) userId: string,
     @CurrentUser() organizer: IAuthUser,
   ): Promise<MatchPlayerResponseDto> {
-    return this.matchPlayersService.updatePayment(matchId, userId, organizer.id);
+    return this.matchPlayersService.updatePayment(
+      matchId,
+      userId,
+      organizer.id,
+    );
   }
 
   // Remove um jogador da partida. Apenas organizador.
@@ -71,6 +75,10 @@ export class MatchPlayersController {
     @Param('userId', ParseUUIDPipe) userId: string,
     @CurrentUser() organizer: IAuthUser,
   ): Promise<MatchPlayerResponseDto> {
-    return this.matchPlayersService.promotePlayer(matchId, userId, organizer.id);
+    return this.matchPlayersService.promotePlayer(
+      matchId,
+      userId,
+      organizer.id,
+    );
   }
 }

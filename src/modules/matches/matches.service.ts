@@ -203,7 +203,10 @@ export class MatchesService {
   // requesterId opcional: se fornecido, aplica filtro condicional em
   // pix_key e whatsapp_group_url baseado no status do solicitante.
   // Lança NotFoundException se não encontrada.
-  async findOne(matchId: string, requesterId?: string): Promise<MatchResponseDto> {
+  async findOne(
+    matchId: string,
+    requesterId?: string,
+  ): Promise<MatchResponseDto> {
     const match = await this.matchRepository.findOne({
       where: { id: matchId },
       relations: ['organizer'],
