@@ -1,26 +1,54 @@
 ### Variáveis globais
-# Para obter o token: POST <SUPABASE_URL>/auth/v1/token?grant_type=password
-# via Supabase Dashboard ou SDK — copie o access_token e cole em @token abaixo.
+# Fluxo de teste:
+# 1. Preencha @supabaseUrl e @supabaseAnonKey com os valores do seu projeto Supabase
+# 2. Execute o request #1 (Login) e copie o access_token da resposta para @token
+# 3. Use os demais endpoints normalmente
 
 @baseUrl = http://localhost:3000/api/v1
+@supabaseUrl = https://SEU_PROJETO.supabase.co
+@supabaseAnonKey = SEU_ANON_KEY
 @token = SEU_JWT_AQUI
 @matchId = UUID_DA_PARTIDA_AQUI
 
+### ── AUTH (Supabase) ──────────────────────────────────────────────────────
+# Esses requests vão direto ao Supabase — não passam pelo backend NestJS.
+# O access_token retornado é o JWT que deve ser colado em @token acima.
+
+### 1. Login — email/senha (copie o access_token da resposta para @token)
+POST {{supabaseUrl}}/auth/v1/token?grant_type=password
+Content-Type: application/json
+apikey: {{supabaseAnonKey}}
+
+{
+  "email": "SEU_EMAIL_DE_TESTE",
+  "password": "SUA_SENHA_DE_TESTE"
+}
+
+### 2. Cadastro — criar conta de teste com email/senha
+POST {{supabaseUrl}}/auth/v1/signup
+Content-Type: application/json
+apikey: {{supabaseAnonKey}}
+
+{
+  "email": "SEU_EMAIL_DE_TESTE",
+  "password": "SUA_SENHA_DE_TESTE"
+}
+
 ### ── HEALTH ──────────────────────────────────────────────────────────────
 
-### 1. Health check (público)
+### 3. Health check (público)
 GET {{baseUrl}}/health
 
 ### ── USERS ───────────────────────────────────────────────────────────────
 
-### 2. GET /users/me — sem token (401)
+### 4. GET /users/me — sem token (401)
 GET {{baseUrl}}/users/me
 
-### 3. GET /users/me — com token (200)
+### 5. GET /users/me — com token (200)
 GET {{baseUrl}}/users/me
 Authorization: Bearer {{token}}
 
-### 4. PATCH /users/me — atualização válida
+### 6. PATCH /users/me — atualização válida
 PATCH {{baseUrl}}/users/me
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -32,7 +60,7 @@ Content-Type: application/json
   "positions": ["setter", "libero"]
 }
 
-### 5. PATCH /users/me — body inválido (400)
+### 7. PATCH /users/me — body inválido (400)
 PATCH {{baseUrl}}/users/me
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -44,7 +72,7 @@ Content-Type: application/json
 
 ### ── MATCHES ──────────────────────────────────────────────────────────────
 
-### 6. POST /matches — criar partida válida
+### 8. POST /matches — criar partida válida
 POST {{baseUrl}}/matches
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -55,17 +83,17 @@ Content-Type: application/json
   "location_address": "Av. Paulista, 100 - São Paulo",
   "latitude": -23.5614,
   "longitude": -46.6564,
-  "scheduled_at": "2025-12-15T10:00:00Z",
+  "scheduled_at": "2099-12-15T10:00:00Z",
   "min_players": 12,
   "max_players": 14,
   "level_filter": "INTERMEDIATE",
   "cost_per_player": 15.00,
-  "confirmation_deadline": "2025-12-14T22:00:00Z",
+  "confirmation_deadline": "2099-12-14T22:00:00Z",
   "cancel_deadline_hours": 4,
   "title": "Vôlei da quinta"
 }
 
-### 7. POST /matches — min_players abaixo do mínimo da modalidade (400)
+### 9. POST /matches — min_players abaixo do mínimo da modalidade (400)
 POST {{baseUrl}}/matches
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -76,13 +104,13 @@ Content-Type: application/json
   "location_address": "Rua X",
   "latitude": -23.5614,
   "longitude": -46.6564,
-  "scheduled_at": "2025-12-15T10:00:00Z",
+  "scheduled_at": "2099-12-15T10:00:00Z",
   "min_players": 8,
   "max_players": 10,
-  "confirmation_deadline": "2025-12-14T22:00:00Z"
+  "confirmation_deadline": "2099-12-14T22:00:00Z"
 }
 
-### 8. POST /matches — whatsapp_group_url inválida (400)
+### 10. POST /matches — whatsapp_group_url inválida (400)
 POST {{baseUrl}}/matches
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -93,35 +121,35 @@ Content-Type: application/json
   "location_address": "Rua X",
   "latitude": -23.5614,
   "longitude": -46.6564,
-  "scheduled_at": "2025-12-15T10:00:00Z",
+  "scheduled_at": "2099-12-15T10:00:00Z",
   "min_players": 8,
   "max_players": 10,
-  "confirmation_deadline": "2025-12-14T22:00:00Z",
+  "confirmation_deadline": "2099-12-14T22:00:00Z",
   "whatsapp_group_url": "https://wa.me/grupo-invalido"
 }
 
-### 9. POST /matches — sem token (401)
+### 11. POST /matches — sem token (401)
 POST {{baseUrl}}/matches
 Content-Type: application/json
 
 {}
 
-### 10. GET /matches — listar próximas a São Paulo (raio 10km, status OPEN)
+### 12. GET /matches — listar próximas a São Paulo (raio 10km, status OPEN)
 GET {{baseUrl}}/matches?latitude=-23.5614&longitude=-46.6564&radius_km=10&status=OPEN
 Authorization: Bearer {{token}}
 
-### 11. GET /matches — sem token (401)
+### 13. GET /matches — sem token (401)
 GET {{baseUrl}}/matches?latitude=-23.5614&longitude=-46.6564
 
-### 12. GET /matches/:id — detalhar partida
+### 14. GET /matches/:id — detalhar partida
 GET {{baseUrl}}/matches/{{matchId}}
 Authorization: Bearer {{token}}
 
-### 13. GET /matches/:id — id inexistente (404)
+### 15. GET /matches/:id — id inexistente (404)
 GET {{baseUrl}}/matches/00000000-0000-0000-0000-000000000000
 Authorization: Bearer {{token}}
 
-### 14. PATCH /matches/:id — atualizar título e local
+### 16. PATCH /matches/:id — atualizar título e local
 PATCH {{baseUrl}}/matches/{{matchId}}
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -132,7 +160,7 @@ Content-Type: application/json
   "cost_per_player": 20.00
 }
 
-### 15. PATCH /matches/:id — não é o organizador (403)
+### 17. PATCH /matches/:id — não é o organizador (403)
 PATCH {{baseUrl}}/matches/{{matchId}}
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -141,45 +169,45 @@ Content-Type: application/json
   "title": "Tentativa de alterar partida alheia"
 }
 
-### 16. DELETE /matches/:id — cancelar partida (status → CANCELLED)
+### 18. DELETE /matches/:id — cancelar partida (status → CANCELLED)
 DELETE {{baseUrl}}/matches/{{matchId}}
 Authorization: Bearer {{token}}
 
-### 17. DELETE /matches/:id — sem token (401)
+### 19. DELETE /matches/:id — sem token (401)
 DELETE {{baseUrl}}/matches/{{matchId}}
 
 ### ── MATCH PLAYERS ────────────────────────────────────────────────────────
 
-### 18. POST /matches/:matchId/players — entrar na partida
+### 20. POST /matches/:matchId/players — entrar na partida
 POST {{baseUrl}}/matches/{{matchId}}/players
 Authorization: Bearer {{token}}
 
-### 19. GET /matches/:matchId/players — listar jogadores
+### 21. GET /matches/:matchId/players — listar jogadores
 GET {{baseUrl}}/matches/{{matchId}}/players
 Authorization: Bearer {{token}}
 
-### 20. DELETE /matches/:matchId/players — sair da partida
+### 22. DELETE /matches/:matchId/players — sair da partida
 DELETE {{baseUrl}}/matches/{{matchId}}/players
 Authorization: Bearer {{token}}
 
-### 21. POST /matches/:matchId/players — match inexistente (404)
+### 23. POST /matches/:matchId/players — match inexistente (404)
 POST {{baseUrl}}/matches/00000000-0000-0000-0000-000000000000/players
 Authorization: Bearer {{token}}
 
-### 22. POST /matches/:matchId/players — match cancelada (400)
+### 24. POST /matches/:matchId/players — match cancelada (400)
 # Usar @matchId de uma partida já cancelada
 POST {{baseUrl}}/matches/{{matchId}}/players
 Authorization: Bearer {{token}}
 
-### 23. POST /matches/:matchId/players — segunda vez com mesmo usuário (409)
+### 25. POST /matches/:matchId/players — segunda vez com mesmo usuário (409)
 # Executar depois de já ter entrado na partida
 POST {{baseUrl}}/matches/{{matchId}}/players
 Authorization: Bearer {{token}}
 
-### 24. DELETE /matches/:matchId/players — usuário não inscrito (404)
+### 26. DELETE /matches/:matchId/players — usuário não inscrito (404)
 # Usar @token de usuário que nunca entrou na partida
 DELETE {{baseUrl}}/matches/{{matchId}}/players
 Authorization: Bearer {{token}}
 
-### 25. POST /matches/:matchId/players — sem token (401)
+### 27. POST /matches/:matchId/players — sem token (401)
 POST {{baseUrl}}/matches/{{matchId}}/players
