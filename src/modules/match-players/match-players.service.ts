@@ -503,6 +503,9 @@ export class MatchPlayersService {
       matchPlayer.status = MatchPlayerStatus.CONFIRMED;
       matchPlayer.position = null;
       await qr.manager.save(MatchPlayer, matchPlayer);
+      this.logger.log(
+        `Jogador ${matchPlayer.user_id} promovido manualmente para CONFIRMED na partida ${matchId}`,
+      );
 
       // max_players NÃO verificado — organizador tem autonomia sobre o limite
       const confirmedAfter = await qr.manager.count(MatchPlayer, {
