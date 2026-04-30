@@ -11,6 +11,7 @@
 @token = SEU_JWT_AQUI
 @token2 = JWT_DO_SEGUNDO_USUARIO_AQUI
 @targetUserId = UUID_DO_JOGADOR_ALVO
+@ratedUserId = UUID_DO_JOGADOR_AVALIADO
 @matchId = UUID_DA_PARTIDA_AQUI
 
 ### ── AUTH (Supabase) ──────────────────────────────────────────────────────
@@ -303,3 +304,87 @@ Authorization: Bearer {{token}}
 ### 41. DELETE /:userId — não organizador → 403
 DELETE {{baseUrl}}/matches/{{matchId}}/players/{{targetUserId}}
 Authorization: Bearer {{token2}}
+
+### ── RATINGS ────────────────────────────────────────────────────────────
+# @matchId deve ser de uma partida com status CONFIRMED e scheduled_at no passado (< 24h)
+# @token   = JWT de jogador que participou como CONFIRMED
+# @token2  = JWT de outro jogador que também participou como CONFIRMED
+# @ratedUserId = UUID do jogador a ser avaliado
+
+### 42. POST /matches/:matchId/ratings — avaliação válida
+POST {{baseUrl}}/matches/{{matchId}}/ratings
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "rated_id": "{{ratedUserId}}",
+  "skill_vote": "BALANCED",
+  "conduct_vote": "UP"
+}
+
+### 43. POST /matches/:matchId/ratings — auto-avaliação (400)
+POST {{baseUrl}}/matches/{{matchId}}/ratings
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "rated_id": "SEU_PROPRIO_UUID",
+  "skill_vote": "ABOVE",
+  "conduct_vote": "UP"
+}
+
+### 44. POST /matches/:matchId/ratings — partida futura (400)
+# Usar @matchId de uma partida com scheduled_at no futuro
+POST {{baseUrl}}/matches/{{matchId}}/ratings
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "rated_id": "{{ratedUserId}}",
+  "skill_vote": "BALANCED",
+  "conduct_vote": "DOWN"
+}
+
+### 45. POST /matches/:matchId/ratings — janela de 24h encerrada (400)
+# Usar @matchId de uma partida com scheduled_at > 24h atrás
+POST {{baseUrl}}/matches/{{matchId}}/ratings
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "rated_id": "{{ratedUserId}}",
+  "skill_vote": "BELOW",
+  "conduct_vote": "DOWN"
+}
+
+### 46. POST /matches/:matchId/ratings — duplicado (409)
+# Executar após já ter avaliado o mesmo jogador
+POST {{baseUrl}}/matches/{{matchId}}/ratings
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "rated_id": "{{ratedUserId}}",
+  "skill_vote": "ABOVE",
+  "conduct_vote": "UP"
+}
+
+### 47. POST /matches/:matchId/ratings — rater não participou (404)
+# Usar @token de usuário que NÃO entrou na partida
+POST {{baseUrl}}/matches/{{matchId}}/ratings
+Authorization: Bearer {{token2}}
+Content-Type: application/json
+
+{
+  "rated_id": "{{ratedUserId}}",
+  "skill_vote": "BALANCED",
+  "conduct_vote": "UP"
+}
+
+### 48. GET /matches/:matchId/ratings — avaliações feitas pelo autenticado
+GET {{baseUrl}}/matches/{{matchId}}/ratings
+Authorization: Bearer {{token}}
+
+### 49. GET /users/:userId/stats — estatísticas do jogador
+GET {{baseUrl}}/users/{{ratedUserId}}/stats
+Authorization: Bearer {{token}}
