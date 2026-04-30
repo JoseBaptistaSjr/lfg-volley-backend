@@ -58,9 +58,10 @@ export class MatchResponseDto {
   @Expose()
   cost_per_player: number | null;
 
-  // pix_key e whatsapp_group_url omitidos intencionalmente do @Expose().
-  // Devem ser visíveis apenas para jogadores com status CONFIRMED.
-  // Serão reintroduzidos com filtro condicional na Etapa 05 (módulo MatchPlayers).
+  // Campos sensíveis — omitidos intencionalmente (sem @Expose()).
+  // excludeExtraneousValues: true impede que apareçam na resposta.
+  // Serão reintroduzidos com @Expose() e filtro condicional na Etapa 06
+  // (Gestão do Organizador), visíveis apenas para jogadores CONFIRMED.
   pix_key: string | null;
   whatsapp_group_url: string | null;
 
