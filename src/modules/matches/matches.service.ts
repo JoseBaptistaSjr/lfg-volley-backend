@@ -200,8 +200,10 @@ export class MatchesService {
   }
 
   // Retorna detalhes de uma partida com dados do organizador.
+  // requesterId opcional: se fornecido, aplica filtro condicional em
+  // pix_key e whatsapp_group_url baseado no status do solicitante.
   // Lança NotFoundException se não encontrada.
-  async findOne(matchId: string): Promise<MatchResponseDto> {
+  async findOne(matchId: string, requesterId?: string): Promise<MatchResponseDto> {
     const match = await this.matchRepository.findOne({
       where: { id: matchId },
       relations: ['organizer'],
@@ -219,6 +221,31 @@ export class MatchesService {
         status: MatchPlayerStatus.CONFIRMED,
       },
     });
+
+    // Filtro condicional de campos sensíveis baseado em status do requesterId.
+    // Por padrão (sem requesterId), campos ficam null após plainToInstance.
+    if (requesterId) {
+      if (match.organizer_id === requesterId) {
+        // Shortcut: organizador sempre vê — sem query adicional
+        dto.pix_key = match.pix_key;
+        dto.whatsapp_group_url = match.whatsapp_group_url;
+      } else {
+        // Verificar se requesterId é jogador CONFIRMED nesta partida
+        const isConfirmed = await this.matchPlayerRepository.count({
+          where: {
+            match: { id: matchId },
+            user: { id: requesterId },
+            status: MatchPlayerStatus.CONFIRMED,
+          },
+        });
+
+        if (isConfirmed > 0) {
+          dto.pix_key = match.pix_key;
+          dto.whatsapp_group_url = match.whatsapp_group_url;
+        }
+        // Se não confirmado: campos permanecem null (comportamento padrão do DTO)
+      }
+    }
 
     return dto;
   }

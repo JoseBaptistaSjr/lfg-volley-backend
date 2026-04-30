@@ -58,12 +58,13 @@ export class MatchResponseDto {
   @Expose()
   cost_per_player: number | null;
 
-  // Campos sensíveis — omitidos intencionalmente (sem @Expose()).
-  // excludeExtraneousValues: true impede que apareçam na resposta.
-  // Serão reintroduzidos com @Expose() e filtro condicional na Etapa 06
-  // (Gestão do Organizador), visíveis apenas para jogadores CONFIRMED.
-  pix_key: string | null;
-  whatsapp_group_url: string | null;
+  // Campos sensíveis — sem @Expose(), gerenciados manualmente em findOne.
+  // Default null: sem requesterId ou sem acesso, o campo aparece como null
+  // (não omitido) para o cliente saber que o campo existe mas está restrito.
+  // Populados condicionalmente em MatchesService.findOne baseado em status
+  // do requesterId: organizador sempre vê, CONFIRMED também vê.
+  pix_key: string | null = null;
+  whatsapp_group_url: string | null = null;
 
   @Expose()
   confirmation_deadline: Date;
