@@ -151,6 +151,7 @@ export class RatingsService {
 
   // Retorna APENAS as avaliações feitas pelo raterId nesta partida.
   // Avaliações cegas: jogador não vê o que recebeu, apenas o que deu.
+  // Exige participação CONFIRMED — consistente com o check em create.
   async findByMatch(
     matchId: string,
     raterId: string,
@@ -161,6 +162,18 @@ export class RatingsService {
 
     if (!matchExists) {
       throw new NotFoundException('Partida não encontrada');
+    }
+
+    const participation = await this.matchPlayerRepository.findOne({
+      where: {
+        match: { id: matchId },
+        user: { id: raterId },
+        status: MatchPlayerStatus.CONFIRMED,
+      },
+    });
+
+    if (!participation) {
+      throw new NotFoundException('Você não participou desta partida');
     }
 
     const ratings = await this.ratingRepository.find({
