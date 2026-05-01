@@ -43,7 +43,15 @@ export class CreateRatingsTable1777586513695 implements MigrationInterface {
     `);
   }
 
+    // Índice em rated_id para queries de stats (WHERE rated_id = $1)
+    // O UNIQUE (match_id, rater_id, rated_id) não cobre filtros só por rated_id
+    await queryRunner.query(`
+      CREATE INDEX "IDX_ratings_rated_id" ON "ratings" ("rated_id")
+    `);
+  }
+
   public async down(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(`DROP INDEX "IDX_ratings_rated_id"`);
     await queryRunner.query(`DROP TABLE "ratings"`);
     await queryRunner.query(`DROP TYPE "conduct_vote_enum"`);
     await queryRunner.query(`DROP TYPE "skill_vote_enum"`);
