@@ -148,9 +148,11 @@ describe('UsersService', () => {
     it('deve retornar estatísticas zeradas para jogador sem histórico', async () => {
       userRepository.findOne.mockResolvedValue(makeUserEntity());
       matchPlayerRepository.count.mockResolvedValue(0);
-      ratingRepository.count.mockResolvedValue(0);
+      // Query combinada retorna sempre 1 linha com zeros quando não há avaliações
       ratingRepository.manager = {
-        query: jest.fn().mockResolvedValue([]),
+        query: jest.fn().mockResolvedValue([
+          { total: '0', below: '0', balanced: '0', above: '0', up: '0', down: '0' },
+        ]),
       } as never;
 
       const result = await service.getPlayerStats('uuid-test-123');
@@ -167,18 +169,11 @@ describe('UsersService', () => {
     it('deve retornar estatísticas agregadas corretamente', async () => {
       userRepository.findOne.mockResolvedValue(makeUserEntity());
       matchPlayerRepository.count.mockResolvedValue(5);
-      ratingRepository.count.mockResolvedValue(10);
+      // Uma única query combina total + skill_votes + conduct_votes
       ratingRepository.manager = {
-        query: jest
-          .fn()
-          .mockResolvedValueOnce([
-            { skill_vote: 'BALANCED', count: '6' },
-            { skill_vote: 'ABOVE', count: '4' },
-          ])
-          .mockResolvedValueOnce([
-            { conduct_vote: 'UP', count: '8' },
-            { conduct_vote: 'DOWN', count: '2' },
-          ]),
+        query: jest.fn().mockResolvedValue([
+          { total: '10', below: '0', balanced: '6', above: '4', up: '8', down: '2' },
+        ]),
       } as never;
 
       const result = await service.getPlayerStats('uuid-test-123');

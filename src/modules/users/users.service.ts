@@ -89,52 +89,44 @@ export class UsersService {
       where: { user: { id: userId }, status: MatchPlayerStatus.CONFIRMED },
     });
 
-    // Total de avaliações recebidas
-    const totalRatingsReceived: number = await this.ratingRepository.count({
-      where: { rated: { id: userId } },
-    });
-
-    // Skill votes agrupados por valor
-    const skillRows: Array<{ skill_vote: string; count: string }> =
-      await this.ratingRepository.manager.query(
-        `SELECT skill_vote, COUNT(*)::int AS count
-         FROM ratings
-         WHERE rated_id = $1
-         GROUP BY skill_vote`,
-        [userId],
-      );
-
-    const skillMap = new Map(
-      skillRows.map((r) => [r.skill_vote, parseInt(r.count, 10)]),
+    // Query combinada: total + skill_votes + conduct_votes em um único round trip.
+    // total_ratings_received = below + balanced + above (não requer COUNT separado).
+    // COALESCE garante 0 quando não há avaliações (SUM de conjunto vazio = NULL).
+    const rows: Array<{
+      total: string;
+      below: string;
+      balanced: string;
+      above: string;
+      up: string;
+      down: string;
+    }> = await this.ratingRepository.manager.query(
+      `SELECT
+         COUNT(*) AS total,
+         COALESCE(SUM(CASE WHEN skill_vote = 'BELOW' THEN 1 ELSE 0 END), 0) AS below,
+         COALESCE(SUM(CASE WHEN skill_vote = 'BALANCED' THEN 1 ELSE 0 END), 0) AS balanced,
+         COALESCE(SUM(CASE WHEN skill_vote = 'ABOVE' THEN 1 ELSE 0 END), 0) AS above,
+         COALESCE(SUM(CASE WHEN conduct_vote = 'UP' THEN 1 ELSE 0 END), 0) AS up,
+         COALESCE(SUM(CASE WHEN conduct_vote = 'DOWN' THEN 1 ELSE 0 END), 0) AS down
+       FROM ratings
+       WHERE rated_id = $1`,
+      [userId],
     );
 
-    // Conduct votes agrupados por valor
-    const conductRows: Array<{ conduct_vote: string; count: string }> =
-      await this.ratingRepository.manager.query(
-        `SELECT conduct_vote, COUNT(*)::int AS count
-         FROM ratings
-         WHERE rated_id = $1
-         GROUP BY conduct_vote`,
-        [userId],
-      );
-
-    const conductMap = new Map(
-      conductRows.map((r) => [r.conduct_vote, parseInt(r.count, 10)]),
-    );
+    const agg = rows[0];
 
     return plainToInstance(
       PlayerStatsResponseDto,
       {
         total_matches: totalMatches,
-        total_ratings_received: totalRatingsReceived,
+        total_ratings_received: parseInt(agg.total, 10),
         skill_votes: {
-          below: skillMap.get('BELOW') ?? 0,
-          balanced: skillMap.get('BALANCED') ?? 0,
-          above: skillMap.get('ABOVE') ?? 0,
+          below: parseInt(agg.below, 10),
+          balanced: parseInt(agg.balanced, 10),
+          above: parseInt(agg.above, 10),
         },
         conduct_votes: {
-          up: conductMap.get('UP') ?? 0,
-          down: conductMap.get('DOWN') ?? 0,
+          up: parseInt(agg.up, 10),
+          down: parseInt(agg.down, 10),
         },
       },
       { excludeExtraneousValues: true },
