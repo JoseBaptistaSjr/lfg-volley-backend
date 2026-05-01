@@ -21,6 +21,9 @@ export class RatingResponseDto {
   id: string;
 
   @Expose()
+  match_id: string;
+
+  @Expose()
   @Type(() => RaterDto)
   rater: RaterDto;
 

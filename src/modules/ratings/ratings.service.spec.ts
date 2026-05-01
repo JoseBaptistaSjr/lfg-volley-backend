@@ -265,7 +265,9 @@ describe('RatingsService', () => {
   describe('findByMatch', () => {
     it('deve retornar apenas avaliações feitas pelo rater', async () => {
       mockMatchRepo.findOne.mockResolvedValue(makeMatch());
-      mockMatchPlayerRepo.findOne.mockResolvedValueOnce(makeMatchPlayer(RATER_ID));
+      mockMatchPlayerRepo.findOne.mockResolvedValueOnce(
+        makeMatchPlayer(RATER_ID),
+      );
       mockRatingRepo.find.mockResolvedValue([makeRating()]);
 
       const result = await service.findByMatch(MATCH_ID, RATER_ID);
@@ -296,14 +298,16 @@ describe('RatingsService', () => {
       mockMatchRepo.findOne.mockResolvedValue(makeMatch());
       mockMatchPlayerRepo.findOne.mockResolvedValueOnce(null);
 
-      await expect(
-        service.findByMatch(MATCH_ID, RATER_ID),
-      ).rejects.toThrow(NotFoundException);
+      await expect(service.findByMatch(MATCH_ID, RATER_ID)).rejects.toThrow(
+        NotFoundException,
+      );
     });
 
     it('deve retornar array vazio se rater não avaliou ninguém', async () => {
       mockMatchRepo.findOne.mockResolvedValue(makeMatch());
-      mockMatchPlayerRepo.findOne.mockResolvedValueOnce(makeMatchPlayer(RATER_ID));
+      mockMatchPlayerRepo.findOne.mockResolvedValueOnce(
+        makeMatchPlayer(RATER_ID),
+      );
       mockRatingRepo.find.mockResolvedValue([]);
 
       const result = await service.findByMatch(MATCH_ID, RATER_ID);

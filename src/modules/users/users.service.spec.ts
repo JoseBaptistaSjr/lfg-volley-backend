@@ -151,7 +151,14 @@ describe('UsersService', () => {
       // Query combinada retorna sempre 1 linha com zeros quando não há avaliações
       ratingRepository.manager = {
         query: jest.fn().mockResolvedValue([
-          { total: '0', below: '0', balanced: '0', above: '0', up: '0', down: '0' },
+          {
+            total: '0',
+            below: '0',
+            balanced: '0',
+            above: '0',
+            up: '0',
+            down: '0',
+          },
         ]),
       } as never;
 
@@ -172,7 +179,14 @@ describe('UsersService', () => {
       // Uma única query combina total + skill_votes + conduct_votes
       ratingRepository.manager = {
         query: jest.fn().mockResolvedValue([
-          { total: '10', below: '0', balanced: '6', above: '4', up: '8', down: '2' },
+          {
+            total: '10',
+            below: '0',
+            balanced: '6',
+            above: '4',
+            up: '8',
+            down: '2',
+          },
         ]),
       } as never;
 

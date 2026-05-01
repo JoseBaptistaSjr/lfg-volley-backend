@@ -74,7 +74,9 @@ export class RatingsService {
       throw new BadRequestException('Partida ainda não aconteceu');
     }
 
-    // 4. Status permite avaliação
+    // 4. Status permite avaliação.
+    // CLOSED é aceito antecipando a transição automática futura (Etapa 08/09)
+    // quando a partida encerrar pelo prazo. Atualmente só CONFIRMED é alcançável.
     if (
       match.status !== MatchStatus.CONFIRMED &&
       match.status !== MatchStatus.CLOSED

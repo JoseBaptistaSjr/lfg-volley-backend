@@ -41,7 +41,6 @@ export class CreateRatingsTable1777586513695 implements MigrationInterface {
           FOREIGN KEY ("rated_id") REFERENCES "users"("id") ON DELETE RESTRICT
       )
     `);
-  }
 
     // Índice em rated_id para queries de stats (WHERE rated_id = $1)
     // O UNIQUE (match_id, rater_id, rated_id) não cobre filtros só por rated_id
