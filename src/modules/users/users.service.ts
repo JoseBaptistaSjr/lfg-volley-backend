@@ -1,6 +1,6 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { QueryFailedError, Repository } from 'typeorm';
 import { plainToInstance } from 'class-transformer';
 import { User } from '../../database/entities/user.entity';
 import { MatchPlayer } from '../../database/entities/match-player.entity';
@@ -50,7 +50,23 @@ export class UsersService {
         avatar_url: authUser.avatar_url,
       });
 
-      await this.userRepository.save(user);
+      try {
+        await this.userRepository.save(user);
+      } catch (error) {
+        // Código 23505 = violação de UNIQUE/PK — race condition: dois requests
+        // simultâneos no primeiro login. Buscar o registro criado pelo outro request.
+        if (
+          error instanceof QueryFailedError &&
+          (error.driverError as { code?: string }).code === '23505'
+        ) {
+          const existing = await this.userRepository.findOne({
+            where: { id: authUser.id },
+          });
+          if (existing) user = existing;
+        } else {
+          throw error;
+        }
+      }
     }
 
     return plainToInstance(UserResponseDto, user, {
