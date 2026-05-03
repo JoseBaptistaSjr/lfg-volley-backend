@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { QueryFailedError, Repository } from 'typeorm';
+import { In, QueryFailedError, Repository } from 'typeorm';
 import { plainToInstance } from 'class-transformer';
 import { Match } from '../../database/entities/match.entity';
 import { User } from '../../database/entities/user.entity';
@@ -20,6 +20,7 @@ import { CreateMatchDto } from './dto/create-match.dto';
 import { UpdateMatchDto } from './dto/update-match.dto';
 import { ListMatchesQueryDto } from './dto/list-matches-query.dto';
 import { MatchResponseDto } from './dto/match-response.dto';
+import { NotificationsService } from '../notifications/notifications.service';
 
 // Número mínimo de jogadores por modalidade (total, ambos os times)
 const MODALITY_MIN_PLAYERS: Record<Modality, number> = {
@@ -38,6 +39,7 @@ export class MatchesService {
     private readonly matchRepository: Repository<Match>,
     @InjectRepository(MatchPlayer)
     private readonly matchPlayerRepository: Repository<MatchPlayer>,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   // Valida regras cross-field que não podem ser expressas no DTO:
@@ -330,6 +332,16 @@ export class MatchesService {
       throw new BadRequestException('Partida já está cancelada');
     }
 
+    // Coletar jogadores ANTES da transação — após, já serão CANCELLED
+    const playersToNotify = await this.matchPlayerRepository.find({
+      where: {
+        match: { id: matchId },
+        status: In([MatchPlayerStatus.CONFIRMED, MatchPlayerStatus.WAITLIST]),
+      },
+      select: ['user_id'],
+    });
+    const savedUserIds = playersToNotify.map((mp) => mp.user_id);
+
     match.status = MatchStatus.CANCELLED;
 
     // Transação atômica: cancelar match E match_players juntos.
@@ -351,6 +363,13 @@ export class MatchesService {
         })
         .execute();
     });
+
+    // Push pós-transação: notificar jogadores que foram cancelados
+    void this.notificationsService.sendPush(
+      savedUserIds,
+      'Partida cancelada',
+      `A partida ${match.title ?? match.location_name} foi cancelada pelo organizador`,
+    );
 
     // findOne fora da transação — confirmed_count será 0 após cancelamento
     return this.findOne(matchId, userId);

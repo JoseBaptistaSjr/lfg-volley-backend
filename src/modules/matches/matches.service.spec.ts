@@ -9,6 +9,7 @@ import { QueryFailedError } from 'typeorm';
 import { MatchesService } from './matches.service';
 import { Match } from '../../database/entities/match.entity';
 import { MatchPlayer } from '../../database/entities/match-player.entity';
+import { NotificationsService } from '../notifications/notifications.service';
 import { MatchStatus, Modality } from '../../common/types/enums/match.enums';
 import { CreateMatchDto } from './dto/create-match.dto';
 import { UpdateMatchDto } from './dto/update-match.dto';
@@ -54,6 +55,7 @@ describe('MatchesService', () => {
   }>;
   let matchPlayerRepository: {
     count: jest.Mock;
+    find: jest.Mock;
     manager: { query: jest.Mock };
   };
 
@@ -100,6 +102,7 @@ describe('MatchesService', () => {
     // Exposto no escopo do describe para permitir asserções nos testes de findOne
     matchPlayerRepository = {
       count: jest.fn().mockResolvedValue(0),
+      find: jest.fn().mockResolvedValue([]),
       manager: {
         query: jest.fn().mockResolvedValue([]),
       },
@@ -112,6 +115,10 @@ describe('MatchesService', () => {
         {
           provide: getRepositoryToken(MatchPlayer),
           useValue: matchPlayerRepository,
+        },
+        {
+          provide: NotificationsService,
+          useValue: { sendPush: jest.fn() },
         },
       ],
     }).compile();

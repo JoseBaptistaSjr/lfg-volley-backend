@@ -412,3 +412,33 @@ Authorization: Bearer {{token}}
 ### 53. GET /users/:userId/stats — verificar has_cancellation_badge
 GET {{baseUrl}}/users/{{targetUserId}}/stats
 Authorization: Bearer {{token}}
+
+### ── NOTIFICATIONS ──────────────────────────────────────────────────────
+
+### 54. POST /notifications/token — registrar push token
+POST {{baseUrl}}/notifications/token
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "token": "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]",
+  "device_id": "device-uuid-ou-identificador"
+}
+
+### 55. POST /notifications/token — segundo registro mesmo dispositivo (upsert)
+POST {{baseUrl}}/notifications/token
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "token": "ExponentPushToken[novo-token-renovado]",
+  "device_id": "device-uuid-ou-identificador"
+}
+
+### 56. DELETE /notifications/token/:deviceId — desativar token do dispositivo
+DELETE {{baseUrl}}/notifications/token/device-uuid-ou-identificador
+Authorization: Bearer {{token}}
+
+### 57. DELETE /notifications/token/:deviceId — dispositivo inexistente (404)
+DELETE {{baseUrl}}/notifications/token/device-que-nao-existe
+Authorization: Bearer {{token}}

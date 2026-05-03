@@ -18,6 +18,7 @@ import {
   PaymentStatus,
 } from '../../common/types/enums/match.enums';
 import { MatchPlayerResponseDto } from './dto/match-player-response.dto';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class MatchPlayersService {
@@ -29,6 +30,7 @@ export class MatchPlayersService {
     @InjectRepository(Match)
     private readonly matchRepository: Repository<Match>,
     private readonly dataSource: DataSource,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   private toDto(mp: MatchPlayer): MatchPlayerResponseDto {
@@ -37,14 +39,12 @@ export class MatchPlayersService {
     });
   }
 
-  // Promove o primeiro jogador da waitlist para CONFIRMED.
-  // Recebe o EntityManager da transação do chamador — NÃO usa o repository
-  // injetado para garantir atomicidade com a transação em andamento.
-  // Retorna true se promoveu alguém, false se waitlist estava vazia.
+  // Retorna o user_id do jogador promovido, ou null se waitlist vazia.
+  // Alterado de Promise<boolean> para permitir notificações ao promovido.
   private async promoteFirstFromWaitlist(
     matchId: string,
     manager: EntityManager,
-  ): Promise<boolean> {
+  ): Promise<string | null> {
     const next = await manager.findOne(MatchPlayer, {
       where: {
         match: { id: matchId },
@@ -53,7 +53,7 @@ export class MatchPlayersService {
       order: { position: 'ASC' },
     });
 
-    if (!next) return false;
+    if (!next) return null;
 
     next.status = MatchPlayerStatus.CONFIRMED;
     next.position = null;
@@ -63,7 +63,7 @@ export class MatchPlayersService {
       `Jogador ${next.user_id} promovido da waitlist na partida ${matchId}`,
     );
 
-    return true;
+    return next.user_id;
   }
 
   // Entra em uma partida. Se há vagas → CONFIRMED. Se lotado → WAITLIST.
@@ -180,6 +180,32 @@ export class MatchPlayersService {
 
       await qr.commitTransaction();
 
+      // Push pós-commit: OPEN → CONFIRMED (quórum atingido)
+      // Fire-and-forget: void suprime aviso de Promise ignorada
+      if (
+        newStatus === MatchPlayerStatus.CONFIRMED &&
+        confirmedCount + 1 >= match.min_players &&
+        match.status === MatchStatus.OPEN
+      ) {
+        const confirmedPlayers = await this.matchPlayerRepository.find({
+          where: {
+            match: { id: matchId },
+            status: MatchPlayerStatus.CONFIRMED,
+          },
+          select: ['user_id'],
+        });
+
+        const notifyIds = confirmedPlayers
+          .map((mp) => mp.user_id)
+          .filter((id) => id !== userId);
+
+        void this.notificationsService.sendPush(
+          notifyIds,
+          'Partida confirmada! 🏐',
+          `Quórum atingido para ${match.title ?? match.location_name}`,
+        );
+      }
+
       // Recarregar com relação do usuário para popular o DTO
       const withUser = await this.matchPlayerRepository.findOne({
         where: { id: matchPlayer.id },
@@ -255,6 +281,10 @@ export class MatchPlayersService {
       await qr.manager.save(MatchPlayer, matchPlayer);
       savedMatchPlayerId = matchPlayer.id;
 
+      // Hoistados para uso no push pós-commit (fora do if(wasConfirmed))
+      let promotedUserId: string | null = null;
+      let confirmedAfter = 0;
+
       if (wasConfirmed) {
         // Verificar prazo de cancelamento sem penalidade (só para CONFIRMED)
         // WAITLIST: saída sempre sem furo, independente do prazo
@@ -273,11 +303,13 @@ export class MatchPlayersService {
           );
         }
 
-        // Era CONFIRMED: promover primeiro da waitlist via método extraído
-        await this.promoteFirstFromWaitlist(matchId, qr.manager);
+        promotedUserId = await this.promoteFirstFromWaitlist(
+          matchId,
+          qr.manager,
+        );
 
         // Contar CONFIRMED após possível promoção
-        const confirmedAfter = await qr.manager.count(MatchPlayer, {
+        confirmedAfter = await qr.manager.count(MatchPlayer, {
           where: {
             match: { id: matchId },
             status: MatchPlayerStatus.CONFIRMED,
@@ -299,6 +331,35 @@ export class MatchPlayersService {
       }
 
       await qr.commitTransaction();
+
+      // Push pós-commit: promoção da waitlist
+      if (promotedUserId) {
+        void this.notificationsService.sendPush(
+          [promotedUserId],
+          'Vaga confirmada! 🎉',
+          `Você foi promovido na partida ${match.title ?? match.location_name}`,
+        );
+      }
+
+      // Push pós-commit: quórum perdido (CONFIRMED → OPEN)
+      if (
+        confirmedAfter < match.min_players &&
+        match.status === MatchStatus.CONFIRMED
+      ) {
+        const remainingConfirmed = await this.matchPlayerRepository.find({
+          where: {
+            match: { id: matchId },
+            status: MatchPlayerStatus.CONFIRMED,
+          },
+          select: ['user_id'],
+        });
+
+        void this.notificationsService.sendPush(
+          remainingConfirmed.map((mp) => mp.user_id),
+          'Atenção! ⚠️',
+          `A partida ${match.title ?? match.location_name} precisa de mais jogadores`,
+        );
+      }
     } catch (error) {
       await qr.rollbackTransaction();
       throw error;
@@ -431,10 +492,17 @@ export class MatchPlayersService {
       matchPlayer.position = null;
       await qr.manager.save(MatchPlayer, matchPlayer);
 
-      if (wasConfirmed) {
-        await this.promoteFirstFromWaitlist(matchId, qr.manager);
+      // Hoistados para uso no push pós-commit (fora do if(wasConfirmed))
+      let promotedUserId: string | null = null;
+      let confirmedAfter = 0;
 
-        const confirmedAfter = await qr.manager.count(MatchPlayer, {
+      if (wasConfirmed) {
+        promotedUserId = await this.promoteFirstFromWaitlist(
+          matchId,
+          qr.manager,
+        );
+
+        confirmedAfter = await qr.manager.count(MatchPlayer, {
           where: {
             match: { id: matchId },
             status: MatchPlayerStatus.CONFIRMED,
@@ -455,6 +523,43 @@ export class MatchPlayersService {
       }
 
       await qr.commitTransaction();
+
+      // Push para o jogador removido
+      void this.notificationsService.sendPush(
+        [targetUserId],
+        'Removido da partida',
+        `Você foi removido da partida ${match.title ?? match.location_name}`,
+      );
+
+      // Push se promoveu alguém da waitlist
+      if (promotedUserId) {
+        void this.notificationsService.sendPush(
+          [promotedUserId],
+          'Vaga confirmada! 🎉',
+          `Você foi promovido na partida ${match.title ?? match.location_name}`,
+        );
+      }
+
+      // Push se quórum perdido (CONFIRMED → OPEN)
+      if (
+        wasConfirmed &&
+        confirmedAfter < match.min_players &&
+        match.status === MatchStatus.CONFIRMED
+      ) {
+        const remainingConfirmed = await this.matchPlayerRepository.find({
+          where: {
+            match: { id: matchId },
+            status: MatchPlayerStatus.CONFIRMED,
+          },
+          select: ['user_id'],
+        });
+
+        void this.notificationsService.sendPush(
+          remainingConfirmed.map((mp) => mp.user_id),
+          'Atenção! ⚠️',
+          `A partida ${match.title ?? match.location_name} precisa de mais jogadores`,
+        );
+      }
 
       // Recarregar com relação do usuário para popular MatchPlayerResponseDto
       const withUser = await this.matchPlayerRepository.findOne({

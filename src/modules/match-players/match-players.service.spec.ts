@@ -11,6 +11,7 @@ import { MatchPlayersService } from './match-players.service';
 import { MatchPlayer } from '../../database/entities/match-player.entity';
 import { Match } from '../../database/entities/match.entity';
 import { User } from '../../database/entities/user.entity';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
   MatchPlayerStatus,
   MatchStatus,
@@ -92,6 +93,7 @@ describe('MatchPlayersService', () => {
   // Mock dos repositories (usados fora das transações)
   const mockMatchPlayerRepo = {
     findOne: jest.fn(),
+    find: jest.fn().mockResolvedValue([]),
     createQueryBuilder: jest.fn(),
     save: jest.fn(),
   };
@@ -115,6 +117,10 @@ describe('MatchPlayersService', () => {
         {
           provide: DataSource,
           useValue: mockDataSource,
+        },
+        {
+          provide: NotificationsService,
+          useValue: { sendPush: jest.fn() },
         },
       ],
     }).compile();
