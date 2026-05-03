@@ -32,11 +32,22 @@ export class Match extends AbstractEntity {
   @Column({ nullable: true, type: 'varchar' })
   location_url: string | null;
 
+  // transformer: pg retorna DECIMAL como string — converter para number no read.
   // Longitude primeiro na ordem de armazenamento — ST_MakePoint(longitude, latitude)
-  @Column({ type: 'decimal', precision: 10, scale: 7 })
+  @Column({
+    type: 'decimal',
+    precision: 10,
+    scale: 7,
+    transformer: { from: (v: string) => parseFloat(v), to: (v: number) => v },
+  })
   latitude: number;
 
-  @Column({ type: 'decimal', precision: 10, scale: 7 })
+  @Column({
+    type: 'decimal',
+    precision: 10,
+    scale: 7,
+    transformer: { from: (v: string) => parseFloat(v), to: (v: number) => v },
+  })
   longitude: number;
 
   @Column({ type: 'timestamptz' })
@@ -51,7 +62,16 @@ export class Match extends AbstractEntity {
   @Column({ type: 'enum', enum: PlayerLevel, nullable: true })
   level_filter: PlayerLevel | null;
 
-  @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
+  @Column({
+    type: 'decimal',
+    precision: 10,
+    scale: 2,
+    nullable: true,
+    transformer: {
+      from: (v: string | null) => (v !== null ? parseFloat(v) : null),
+      to: (v: number | null) => v,
+    },
+  })
   cost_per_player: number | null;
 
   @Column({ nullable: true, type: 'varchar' })
