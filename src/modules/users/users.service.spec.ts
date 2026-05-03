@@ -208,5 +208,74 @@ describe('UsersService', () => {
         NotFoundException,
       );
     });
+
+    it('deve retornar has_cancellation_badge true com 3+ furos', async () => {
+      userRepository.findOne.mockResolvedValue(
+        makeUserEntity({ no_show_count: 3 }),
+      );
+      matchPlayerRepository.count.mockResolvedValue(5);
+      ratingRepository.manager = {
+        query: jest.fn().mockResolvedValue([
+          {
+            total: '0',
+            below: '0',
+            balanced: '0',
+            above: '0',
+            up: '0',
+            down: '0',
+          },
+        ]),
+      } as never;
+
+      const result = await service.getPlayerStats('uuid-test-123');
+
+      expect(result.has_cancellation_badge).toBe(true);
+    });
+
+    it('deve retornar has_cancellation_badge false com 2 furos', async () => {
+      userRepository.findOne.mockResolvedValue(
+        makeUserEntity({ no_show_count: 2 }),
+      );
+      matchPlayerRepository.count.mockResolvedValue(0);
+      ratingRepository.manager = {
+        query: jest.fn().mockResolvedValue([
+          {
+            total: '0',
+            below: '0',
+            balanced: '0',
+            above: '0',
+            up: '0',
+            down: '0',
+          },
+        ]),
+      } as never;
+
+      const result = await service.getPlayerStats('uuid-test-123');
+
+      expect(result.has_cancellation_badge).toBe(false);
+    });
+
+    it('deve retornar has_cancellation_badge false com 0 furos', async () => {
+      userRepository.findOne.mockResolvedValue(
+        makeUserEntity({ no_show_count: 0 }),
+      );
+      matchPlayerRepository.count.mockResolvedValue(0);
+      ratingRepository.manager = {
+        query: jest.fn().mockResolvedValue([
+          {
+            total: '0',
+            below: '0',
+            balanced: '0',
+            above: '0',
+            up: '0',
+            down: '0',
+          },
+        ]),
+      } as never;
+
+      const result = await service.getPlayerStats('uuid-test-123');
+
+      expect(result.has_cancellation_badge).toBe(false);
+    });
   });
 });

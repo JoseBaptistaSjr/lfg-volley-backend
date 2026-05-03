@@ -10,6 +10,7 @@ import { DataSource } from 'typeorm';
 import { MatchPlayersService } from './match-players.service';
 import { MatchPlayer } from '../../database/entities/match-player.entity';
 import { Match } from '../../database/entities/match.entity';
+import { User } from '../../database/entities/user.entity';
 import {
   MatchPlayerStatus,
   MatchStatus,
@@ -70,6 +71,7 @@ describe('MatchPlayersService', () => {
     create: jest.fn(),
     update: jest.fn(),
     query: jest.fn(),
+    increment: jest.fn(), // para no_show_count
   };
 
   // Mock do queryRunner
@@ -255,6 +257,17 @@ describe('MatchPlayersService', () => {
       expect(mockQr.rollbackTransaction).toHaveBeenCalled();
       expect(mockQr.release).toHaveBeenCalled();
     });
+
+    it('deve lançar BadRequestException se partida já aconteceu', async () => {
+      mockManager.findOne.mockResolvedValueOnce(
+        makeMatch({ scheduled_at: new Date(Date.now() - 60 * 60 * 1000) }), // 1h atrás
+      );
+
+      await expect(service.join(MATCH_ID, USER_ID)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(mockQr.rollbackTransaction).toHaveBeenCalled();
+    });
   });
 
   describe('leave', () => {
@@ -371,6 +384,106 @@ describe('MatchPlayersService', () => {
         BadRequestException,
       );
       expect(mockQr.rollbackTransaction).toHaveBeenCalled();
+    });
+
+    it('deve lançar BadRequestException se partida já aconteceu', async () => {
+      mockManager.findOne.mockResolvedValueOnce(
+        makeMatch({ scheduled_at: new Date(Date.now() - 60 * 60 * 1000) }),
+      );
+
+      await expect(service.leave(MATCH_ID, USER_ID)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(mockQr.rollbackTransaction).toHaveBeenCalled();
+    });
+
+    it('deve registrar no_show ao sair CONFIRMED fora do prazo', async () => {
+      // Partida em 1h, prazo = 2h → já passou o prazo (agora > scheduled_at - 2h)
+      const futureMatch = makeMatch({
+        status: MatchStatus.CONFIRMED,
+        scheduled_at: new Date(Date.now() + 1 * 60 * 60 * 1000),
+        cancel_deadline_hours: 2,
+      });
+      mockManager.findOne
+        .mockResolvedValueOnce(futureMatch)
+        .mockResolvedValueOnce(makeMatchPlayer())
+        .mockResolvedValueOnce(null); // sem waitlist
+      mockManager.save.mockResolvedValue(
+        makeMatchPlayer({ status: MatchPlayerStatus.CANCELLED }),
+      );
+      mockManager.count.mockResolvedValue(12);
+      mockMatchPlayerRepo.findOne.mockResolvedValue(
+        makeMatchPlayer({ status: MatchPlayerStatus.CANCELLED }),
+      );
+
+      await service.leave(MATCH_ID, USER_ID);
+
+      expect(mockManager.increment).toHaveBeenCalledWith(
+        User,
+        { id: USER_ID },
+        'no_show_count',
+        1,
+      );
+    });
+
+    it('não deve registrar no_show ao sair CONFIRMED dentro do prazo', async () => {
+      // Partida em 5h, prazo = 2h → still within deadline (5h > 2h)
+      const futureMatch = makeMatch({
+        status: MatchStatus.CONFIRMED,
+        scheduled_at: new Date(Date.now() + 5 * 60 * 60 * 1000),
+        cancel_deadline_hours: 2,
+      });
+      mockManager.findOne
+        .mockResolvedValueOnce(futureMatch)
+        .mockResolvedValueOnce(makeMatchPlayer())
+        .mockResolvedValueOnce(null);
+      mockManager.save.mockResolvedValue(makeMatchPlayer());
+      mockManager.count.mockResolvedValue(12);
+      mockMatchPlayerRepo.findOne.mockResolvedValue(makeMatchPlayer());
+
+      await service.leave(MATCH_ID, USER_ID);
+
+      expect(mockManager.increment).not.toHaveBeenCalled();
+    });
+
+    it('não deve registrar no_show ao sair WAITLIST mesmo fora do prazo', async () => {
+      // WAITLIST: saída sempre sem furo, independente do prazo
+      const futureMatch = makeMatch({
+        scheduled_at: new Date(Date.now() + 1 * 60 * 60 * 1000),
+        cancel_deadline_hours: 2,
+      });
+      mockManager.findOne
+        .mockResolvedValueOnce(futureMatch)
+        .mockResolvedValueOnce(
+          makeMatchPlayer({ status: MatchPlayerStatus.WAITLIST, position: 1 }),
+        );
+      mockManager.save.mockResolvedValue(
+        makeMatchPlayer({ status: MatchPlayerStatus.CANCELLED }),
+      );
+      mockMatchPlayerRepo.findOne.mockResolvedValue(makeMatchPlayer());
+
+      await service.leave(MATCH_ID, USER_ID);
+
+      expect(mockManager.increment).not.toHaveBeenCalled();
+    });
+
+    it('não deve registrar no_show com cancel_deadline_hours = 0', async () => {
+      // deadline = scheduled_at, partida daqui 1h → now < deadline → sem furo
+      const futureMatch = makeMatch({
+        scheduled_at: new Date(Date.now() + 1 * 60 * 60 * 1000),
+        cancel_deadline_hours: 0,
+      });
+      mockManager.findOne
+        .mockResolvedValueOnce(futureMatch)
+        .mockResolvedValueOnce(makeMatchPlayer())
+        .mockResolvedValueOnce(null);
+      mockManager.save.mockResolvedValue(makeMatchPlayer());
+      mockManager.count.mockResolvedValue(12);
+      mockMatchPlayerRepo.findOne.mockResolvedValue(makeMatchPlayer());
+
+      await service.leave(MATCH_ID, USER_ID);
+
+      expect(mockManager.increment).not.toHaveBeenCalled();
     });
   });
 
@@ -650,6 +763,20 @@ describe('MatchPlayersService', () => {
       // WAITLIST removido: não chama promoteFirstFromWaitlist nem verifica quórum
       expect(mockManager.count).not.toHaveBeenCalled();
     });
+
+    it('deve lançar BadRequestException se partida já aconteceu', async () => {
+      mockManager.findOne.mockResolvedValueOnce(
+        makeMatch({
+          organizer_id: OTHER_USER_ID,
+          scheduled_at: new Date(Date.now() - 60 * 60 * 1000),
+        }),
+      );
+
+      await expect(
+        service.removePlayer(MATCH_ID, USER_ID, OTHER_USER_ID),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockQr.rollbackTransaction).toHaveBeenCalled();
+    });
   });
 
   describe('promotePlayer', () => {
@@ -740,6 +867,20 @@ describe('MatchPlayersService', () => {
 
       // Ainda abaixo do mínimo: match permanece OPEN, sem update
       expect(mockManager.update).not.toHaveBeenCalled();
+    });
+
+    it('deve lançar BadRequestException se partida já aconteceu', async () => {
+      mockManager.findOne.mockResolvedValueOnce(
+        makeMatch({
+          organizer_id: OTHER_USER_ID,
+          scheduled_at: new Date(Date.now() - 60 * 60 * 1000),
+        }),
+      );
+
+      await expect(
+        service.promotePlayer(MATCH_ID, USER_ID, OTHER_USER_ID),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockQr.rollbackTransaction).toHaveBeenCalled();
     });
   });
 });

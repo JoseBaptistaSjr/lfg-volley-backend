@@ -11,6 +11,7 @@ import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { plainToInstance } from 'class-transformer';
 import { MatchPlayer } from '../../database/entities/match-player.entity';
 import { Match } from '../../database/entities/match.entity';
+import { User } from '../../database/entities/user.entity';
 import {
   MatchPlayerStatus,
   MatchStatus,
@@ -82,6 +83,11 @@ export class MatchPlayersService {
 
       if (!match) {
         throw new NotFoundException('Partida não encontrada');
+      }
+
+      // Verificação temporal: antes de qualquer outro check de status
+      if (match.scheduled_at < new Date()) {
+        throw new BadRequestException('Partida já aconteceu');
       }
 
       if (
@@ -216,6 +222,11 @@ export class MatchPlayersService {
         throw new NotFoundException('Partida não encontrada');
       }
 
+      // Verificação temporal: antes de qualquer outro check de status
+      if (match.scheduled_at < new Date()) {
+        throw new BadRequestException('Partida já aconteceu');
+      }
+
       if (
         match.status === MatchStatus.CANCELLED ||
         match.status === MatchStatus.CLOSED
@@ -245,6 +256,23 @@ export class MatchPlayersService {
       savedMatchPlayerId = matchPlayer.id;
 
       if (wasConfirmed) {
+        // Verificar prazo de cancelamento sem penalidade (só para CONFIRMED)
+        // WAITLIST: saída sempre sem furo, independente do prazo
+        const deadline = new Date(
+          match.scheduled_at.getTime() -
+            match.cancel_deadline_hours * 60 * 60 * 1000,
+        );
+
+        // Se cancel_deadline_hours = 0: deadline === scheduled_at.
+        // Como scheduled_at > now (verificado acima), now < deadline → sem furo.
+        if (new Date() > deadline) {
+          // Fora do prazo: incremento atômico evita race condition
+          await qr.manager.increment(User, { id: userId }, 'no_show_count', 1);
+          this.logger.log(
+            `No-show registrado: usuário ${userId} cancelou fora do prazo na partida ${matchId}`,
+          );
+        }
+
         // Era CONFIRMED: promover primeiro da waitlist via método extraído
         await this.promoteFirstFromWaitlist(matchId, qr.manager);
 
@@ -365,6 +393,11 @@ export class MatchPlayersService {
         throw new NotFoundException('Partida não encontrada');
       }
 
+      // Verificação temporal: antes de qualquer outro check de status
+      if (match.scheduled_at < new Date()) {
+        throw new BadRequestException('Partida já aconteceu');
+      }
+
       if (match.organizer_id !== organizerId) {
         throw new ForbiddenException(
           'Apenas o organizador pode remover jogadores',
@@ -459,6 +492,11 @@ export class MatchPlayersService {
 
       if (!match) {
         throw new NotFoundException('Partida não encontrada');
+      }
+
+      // Verificação temporal: antes de qualquer outro check de status
+      if (match.scheduled_at < new Date()) {
+        throw new BadRequestException('Partida já aconteceu');
       }
 
       if (match.organizer_id !== organizerId) {

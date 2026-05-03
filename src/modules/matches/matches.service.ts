@@ -331,9 +331,28 @@ export class MatchesService {
     }
 
     match.status = MatchStatus.CANCELLED;
-    await this.matchRepository.save(match);
 
-    // Recarregar via findOne para popular confirmed_count corretamente
+    // Transação atômica: cancelar match E match_players juntos.
+    // Se um falha, o outro faz rollback automaticamente.
+    // REMOVED e CANCELLED existentes não são afetados pelo WHERE.
+    // NÃO incrementar no_show_count — cancelamento é do organizador (DT-006).
+    await this.matchRepository.manager.transaction(async (manager) => {
+      await manager.save(Match, match);
+
+      // QueryBuilder obrigatório para batch update com IN — manager.update
+      // com critério In não funciona corretamente para múltiplos valores.
+      await manager
+        .createQueryBuilder()
+        .update(MatchPlayer)
+        .set({ status: MatchPlayerStatus.CANCELLED, position: null })
+        .where('match_id = :matchId AND status IN (:...statuses)', {
+          matchId,
+          statuses: [MatchPlayerStatus.CONFIRMED, MatchPlayerStatus.WAITLIST],
+        })
+        .execute();
+    });
+
+    // findOne fora da transação — confirmed_count será 0 após cancelamento
     return this.findOne(matchId, userId);
   }
 }

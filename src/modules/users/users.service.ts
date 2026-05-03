@@ -11,6 +11,10 @@ import { UserResponseDto } from './dto/user-response.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { PlayerStatsResponseDto } from './dto/player-stats-response.dto';
 
+// Número de no-shows necessários para exibir o badge de cancelamento.
+// Decisão técnica: constante no service (não configurável na V1).
+const NO_SHOW_BADGE_THRESHOLD = 3;
+
 @Injectable()
 export class UsersService {
   private readonly logger = new Logger(UsersService.name);
@@ -128,6 +132,7 @@ export class UsersService {
           up: parseInt(agg.up, 10),
           down: parseInt(agg.down, 10),
         },
+        has_cancellation_badge: user.no_show_count >= NO_SHOW_BADGE_THRESHOLD,
       },
       { excludeExtraneousValues: true },
     );

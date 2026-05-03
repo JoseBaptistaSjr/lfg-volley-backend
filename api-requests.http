@@ -388,3 +388,27 @@ Authorization: Bearer {{token}}
 ### 49. GET /users/:userId/stats — estatísticas do jogador
 GET {{baseUrl}}/users/{{ratedUserId}}/stats
 Authorization: Bearer {{token}}
+
+### ── CANCELAMENTO E NO-SHOW ────────────────────────────────────────────
+# Nota: testes de prazo de cancelamento requerem timing manual.
+# Para testar "fora do prazo": criar partida com scheduled_at próximo
+# (ex: 30min) e cancel_deadline_hours: 1, aguardar o prazo passar,
+# então sair da partida. O no_show_count do usuário deve incrementar.
+
+### 50. POST /matches/:matchId/players — join em partida já ocorrida (400)
+# Usar @matchId de partida com scheduled_at no passado
+POST {{baseUrl}}/matches/{{matchId}}/players
+Authorization: Bearer {{token}}
+
+### 51. DELETE /matches/:matchId/players — leave em partida já ocorrida (400)
+DELETE {{baseUrl}}/matches/{{matchId}}/players
+Authorization: Bearer {{token}}
+
+### 52. DELETE /matches/:id — cancel com jogadores confirmados
+# Verificar que CONFIRMED e WAITLIST viram CANCELLED, REMOVED permanece
+DELETE {{baseUrl}}/matches/{{matchId}}
+Authorization: Bearer {{token}}
+
+### 53. GET /users/:userId/stats — verificar has_cancellation_badge
+GET {{baseUrl}}/users/{{targetUserId}}/stats
+Authorization: Bearer {{token}}

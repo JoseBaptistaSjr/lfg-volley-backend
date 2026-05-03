@@ -27,4 +27,9 @@ export class PlayerStatsResponseDto {
   @Expose()
   @Type(() => ConductVotesDto)
   conduct_votes: ConductVotesDto;
+
+  // Badge exibido quando jogador acumula cancelamentos tardios.
+  // Threshold definido no UsersService (NO_SHOW_BADGE_THRESHOLD = 3).
+  @Expose()
+  has_cancellation_badge: boolean;
 }
