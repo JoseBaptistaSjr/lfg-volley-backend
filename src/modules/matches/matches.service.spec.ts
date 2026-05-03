@@ -68,12 +68,32 @@ describe('MatchesService', () => {
       getManyAndCount: jest.fn().mockResolvedValue([[], 0]),
     };
 
+    // Mock do manager.transaction para testes de cancel
+    const mockTransactionManager = {
+      save: jest.fn().mockResolvedValue(undefined),
+      createQueryBuilder: jest.fn().mockReturnValue({
+        update: jest.fn().mockReturnThis(),
+        set: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        execute: jest.fn().mockResolvedValue({ affected: 2 }),
+      }),
+    };
+
     matchRepository = {
       create: jest.fn(),
       save: jest.fn(),
       findOne: jest.fn(),
       createQueryBuilder: jest.fn().mockReturnValue(mockQueryBuilder),
-    };
+      manager: {
+        transaction: jest.fn().mockImplementation(
+          async (
+            callback: (
+              manager: typeof mockTransactionManager,
+            ) => Promise<void>,
+          ) => callback(mockTransactionManager),
+        ),
+      },
+    } as never;
 
     // Exposto no escopo do describe para permitir asserções nos testes de findOne
     matchPlayerRepository = {
@@ -292,18 +312,52 @@ describe('MatchesService', () => {
   });
 
   describe('cancel', () => {
-    it('deve cancelar a partida mudando status para CANCELLED', async () => {
-      const match = makeMatch();
-      matchRepository.findOne.mockResolvedValue(match);
-      matchRepository.save.mockResolvedValue({
-        ...match,
-        status: MatchStatus.CANCELLED,
-      });
+    it('deve cancelar match e match_players CONFIRMED/WAITLIST na mesma transação', async () => {
+      const match = makeMatch({ organizer_id: ORGANIZER_ID });
+      // 1ª chamada: check inicial. 2ª chamada: findOne após transação (confirmed_count).
+      matchRepository.findOne
+        .mockResolvedValueOnce({ ...match, organizer: { id: ORGANIZER_ID } })
+        .mockResolvedValueOnce({ ...match, organizer: { id: ORGANIZER_ID } });
+      matchPlayerRepository.count.mockResolvedValue(0); // confirmed_count = 0 após cancel
 
       const result = await service.cancel(MATCH_ID, ORGANIZER_ID);
 
-      expect(matchRepository.save).toHaveBeenCalled();
+      // Transação foi chamada
+      expect(matchRepository.manager.transaction).toHaveBeenCalled();
+      // Status final é CANCELLED
       expect(result.status).toBe(MatchStatus.CANCELLED);
+    });
+
+    it('não deve finalizar cancel se update de players falha (rollback)', async () => {
+      const match = makeMatch({ organizer_id: ORGANIZER_ID });
+      matchRepository.findOne.mockResolvedValue({
+        ...match,
+        organizer: { id: ORGANIZER_ID },
+      });
+
+      // Simular falha no execute do QueryBuilder dentro da transação
+      const failingTxManager = {
+        save: jest.fn().mockResolvedValue(undefined),
+        createQueryBuilder: jest.fn().mockReturnValue({
+          update: jest.fn().mockReturnThis(),
+          set: jest.fn().mockReturnThis(),
+          where: jest.fn().mockReturnThis(),
+          execute: jest.fn().mockRejectedValue(new Error('DB error')),
+        }),
+      };
+
+      (matchRepository.manager.transaction as jest.Mock).mockImplementationOnce(
+        async (
+          callback: (m: typeof failingTxManager) => Promise<void>,
+        ) => callback(failingTxManager),
+      );
+
+      await expect(service.cancel(MATCH_ID, ORGANIZER_ID)).rejects.toThrow(
+        'DB error',
+      );
+
+      // findOne final NÃO foi chamado (erro propagou antes da segunda chamada)
+      expect(matchRepository.findOne).toHaveBeenCalledTimes(1);
     });
 
     it('deve lançar ForbiddenException se não é o organizador', async () => {
