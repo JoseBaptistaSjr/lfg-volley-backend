@@ -345,16 +345,10 @@ export class MatchesService {
         .createQueryBuilder()
         .update(MatchPlayer)
         .set({ status: MatchPlayerStatus.CANCELLED, position: null })
-        .where(
-          'match_id = :matchId AND status IN (:...statuses)',
-          {
-            matchId,
-            statuses: [
-              MatchPlayerStatus.CONFIRMED,
-              MatchPlayerStatus.WAITLIST,
-            ],
-          },
-        )
+        .where('match_id = :matchId AND status IN (:...statuses)', {
+          matchId,
+          statuses: [MatchPlayerStatus.CONFIRMED, MatchPlayerStatus.WAITLIST],
+        })
         .execute();
     });
 

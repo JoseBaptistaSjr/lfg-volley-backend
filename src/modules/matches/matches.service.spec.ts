@@ -85,13 +85,15 @@ describe('MatchesService', () => {
       findOne: jest.fn(),
       createQueryBuilder: jest.fn().mockReturnValue(mockQueryBuilder),
       manager: {
-        transaction: jest.fn().mockImplementation(
-          async (
-            callback: (
-              manager: typeof mockTransactionManager,
-            ) => Promise<void>,
-          ) => callback(mockTransactionManager),
-        ),
+        transaction: jest
+          .fn()
+          .mockImplementation(
+            async (
+              callback: (
+                manager: typeof mockTransactionManager,
+              ) => Promise<void>,
+            ) => callback(mockTransactionManager),
+          ),
       },
     } as never;
 
@@ -314,15 +316,23 @@ describe('MatchesService', () => {
   describe('cancel', () => {
     it('deve cancelar match e match_players CONFIRMED/WAITLIST na mesma transação', async () => {
       const match = makeMatch({ organizer_id: ORGANIZER_ID });
-      // 1ª chamada: check inicial. 2ª chamada: findOne após transação (confirmed_count).
+      const cancelledMatch = makeMatch({
+        organizer_id: ORGANIZER_ID,
+        status: MatchStatus.CANCELLED,
+      });
+      // 1ª chamada: check inicial (OPEN). 2ª: findOne pós-transação já com CANCELLED.
       matchRepository.findOne
         .mockResolvedValueOnce({ ...match, organizer: { id: ORGANIZER_ID } })
-        .mockResolvedValueOnce({ ...match, organizer: { id: ORGANIZER_ID } });
+        .mockResolvedValueOnce({
+          ...cancelledMatch,
+          organizer: { id: ORGANIZER_ID },
+        });
       matchPlayerRepository.count.mockResolvedValue(0); // confirmed_count = 0 após cancel
 
       const result = await service.cancel(MATCH_ID, ORGANIZER_ID);
 
       // Transação foi chamada
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
       expect(matchRepository.manager.transaction).toHaveBeenCalled();
       // Status final é CANCELLED
       expect(result.status).toBe(MatchStatus.CANCELLED);
@@ -346,10 +356,10 @@ describe('MatchesService', () => {
         }),
       };
 
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
       (matchRepository.manager.transaction as jest.Mock).mockImplementationOnce(
-        async (
-          callback: (m: typeof failingTxManager) => Promise<void>,
-        ) => callback(failingTxManager),
+        async (callback: (m: typeof failingTxManager) => Promise<void>) =>
+          callback(failingTxManager),
       );
 
       await expect(service.cancel(MATCH_ID, ORGANIZER_ID)).rejects.toThrow(
