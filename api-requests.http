@@ -442,3 +442,64 @@ Authorization: Bearer {{token}}
 ### 57. DELETE /notifications/token/:deviceId — dispositivo inexistente (404)
 DELETE {{baseUrl}}/notifications/token/device-que-nao-existe
 Authorization: Bearer {{token}}
+
+### ── ALERTS (Me Avise) ───────────────────────────────────────────────────
+
+### 58. POST /alerts — criar alerta com raio padrão (10km)
+POST {{baseUrl}}/alerts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "latitude": -23.5614,
+  "longitude": -46.6564
+}
+
+### 59. POST /alerts — criar alerta com raio personalizado
+POST {{baseUrl}}/alerts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "latitude": -23.5614,
+  "longitude": -46.6564,
+  "radius_km": 25
+}
+
+### 60. GET /alerts — listar meus alertas
+GET {{baseUrl}}/alerts
+Authorization: Bearer {{token}}
+
+### 61. PATCH /alerts/:id — atualizar raio e desativar alerta
+PATCH {{baseUrl}}/alerts/{{alertId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "radius_km": 15,
+  "active": false
+}
+
+### 62. PATCH /alerts/:id — reativar alerta
+PATCH {{baseUrl}}/alerts/{{alertId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "active": true
+}
+
+### 63. DELETE /alerts/:id — deletar alerta (204 No Content)
+DELETE {{baseUrl}}/alerts/{{alertId}}
+Authorization: Bearer {{token}}
+
+### 64. POST /alerts — limite de 5 alertas atingido (400)
+# Executar após criar 5 alertas com o mesmo usuário
+POST {{baseUrl}}/alerts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "latitude": -23.5614,
+  "longitude": -46.6564
+}
