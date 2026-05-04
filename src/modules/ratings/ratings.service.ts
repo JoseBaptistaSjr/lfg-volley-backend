@@ -146,7 +146,9 @@ export class RatingsService {
         error instanceof QueryFailedError &&
         (error.driverError as { code?: string }).code === '23505'
       ) {
-        throw new ConflictException('Você já avaliou este jogador nesta partida');
+        throw new ConflictException(
+          'Você já avaliou este jogador nesta partida',
+        );
       }
       throw error;
     }
