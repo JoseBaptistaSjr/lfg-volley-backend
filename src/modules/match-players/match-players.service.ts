@@ -342,23 +342,31 @@ export class MatchPlayersService {
       }
 
       // Push pós-commit: quórum perdido (CONFIRMED → OPEN)
+      // find() em try/catch próprio: se falhar após commit, não aciona rollback
+      // na transação já finalizada nem oculta o erro real ao cliente.
       if (
         confirmedAfter < match.min_players &&
         match.status === MatchStatus.CONFIRMED
       ) {
-        const remainingConfirmed = await this.matchPlayerRepository.find({
-          where: {
-            match: { id: matchId },
-            status: MatchPlayerStatus.CONFIRMED,
-          },
-          select: ['user_id'],
-        });
+        try {
+          const remainingConfirmed = await this.matchPlayerRepository.find({
+            where: {
+              match: { id: matchId },
+              status: MatchPlayerStatus.CONFIRMED,
+            },
+            select: ['user_id'],
+          });
 
-        void this.notificationsService.sendPush(
-          remainingConfirmed.map((mp) => mp.user_id),
-          'Atenção! ⚠️',
-          `A partida ${match.title ?? match.location_name} precisa de mais jogadores`,
-        );
+          void this.notificationsService.sendPush(
+            remainingConfirmed.map((mp) => mp.user_id),
+            'Atenção! ⚠️',
+            `A partida ${match.title ?? match.location_name} precisa de mais jogadores`,
+          );
+        } catch (findError) {
+          this.logger.warn(
+            `Falha ao buscar jogadores para notificação de quórum (leave): ${(findError as Error).message}`,
+          );
+        }
       }
     } catch (error) {
       await qr.rollbackTransaction();
@@ -541,24 +549,32 @@ export class MatchPlayersService {
       }
 
       // Push se quórum perdido (CONFIRMED → OPEN)
+      // find() em try/catch próprio: se falhar após commit, não aciona rollback
+      // na transação já finalizada nem oculta o erro real ao cliente.
       if (
         wasConfirmed &&
         confirmedAfter < match.min_players &&
         match.status === MatchStatus.CONFIRMED
       ) {
-        const remainingConfirmed = await this.matchPlayerRepository.find({
-          where: {
-            match: { id: matchId },
-            status: MatchPlayerStatus.CONFIRMED,
-          },
-          select: ['user_id'],
-        });
+        try {
+          const remainingConfirmed = await this.matchPlayerRepository.find({
+            where: {
+              match: { id: matchId },
+              status: MatchPlayerStatus.CONFIRMED,
+            },
+            select: ['user_id'],
+          });
 
-        void this.notificationsService.sendPush(
-          remainingConfirmed.map((mp) => mp.user_id),
-          'Atenção! ⚠️',
-          `A partida ${match.title ?? match.location_name} precisa de mais jogadores`,
-        );
+          void this.notificationsService.sendPush(
+            remainingConfirmed.map((mp) => mp.user_id),
+            'Atenção! ⚠️',
+            `A partida ${match.title ?? match.location_name} precisa de mais jogadores`,
+          );
+        } catch (findError) {
+          this.logger.warn(
+            `Falha ao buscar jogadores para notificação de quórum (removePlayer): ${(findError as Error).message}`,
+          );
+        }
       }
 
       // Recarregar com relação do usuário para popular MatchPlayerResponseDto
