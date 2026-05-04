@@ -5,11 +5,13 @@ import { MatchPlayer } from '../../database/entities/match-player.entity';
 import { MatchesService } from './matches.service';
 import { MatchesController } from './matches.controller';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { AlertsModule } from '../alerts/alerts.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([Match, MatchPlayer]),
     NotificationsModule,
+    AlertsModule,
   ],
   controllers: [MatchesController],
   providers: [MatchesService],
