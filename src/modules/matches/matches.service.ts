@@ -340,8 +340,11 @@ export class MatchesService {
       );
     }
 
-    if (match.status === MatchStatus.CANCELLED) {
-      throw new BadRequestException('Partida já está cancelada');
+    if (
+      match.status === MatchStatus.CANCELLED ||
+      match.status === MatchStatus.CLOSED
+    ) {
+      throw new BadRequestException('Partida já está cancelada ou encerrada');
     }
 
     // Coletar jogadores ANTES da transação — após, já serão CANCELLED
