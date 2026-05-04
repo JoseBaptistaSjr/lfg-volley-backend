@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { QueryFailedError, Repository } from 'typeorm';
 import { plainToInstance } from 'class-transformer';
 import { Rating } from '../../database/entities/rating.entity';
 import { Match } from '../../database/entities/match.entity';
@@ -136,7 +136,20 @@ export class RatingsService {
       conduct_vote: dto.conduct_vote,
     });
 
-    const saved = await this.ratingRepository.save(rating);
+    let saved: Rating;
+    try {
+      saved = await this.ratingRepository.save(rating);
+    } catch (error) {
+      // Código 23505 = violação de UNIQUE(match_id, rater_id, rated_id).
+      // Race condition: dois requests simultâneos passaram pelo findOne de duplicata.
+      if (
+        error instanceof QueryFailedError &&
+        (error.driverError as { code?: string }).code === '23505'
+      ) {
+        throw new ConflictException('Você já avaliou este jogador nesta partida');
+      }
+      throw error;
+    }
 
     // Recarregar com relações para popular RatingResponseDto
     const withRelations = await this.ratingRepository.findOne({
