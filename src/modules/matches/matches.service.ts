@@ -21,6 +21,7 @@ import { UpdateMatchDto } from './dto/update-match.dto';
 import { ListMatchesQueryDto } from './dto/list-matches-query.dto';
 import { MatchResponseDto } from './dto/match-response.dto';
 import { NotificationsService } from '../notifications/notifications.service';
+import { AlertsService } from '../alerts/alerts.service';
 
 // Número mínimo de jogadores por modalidade (total, ambos os times)
 const MODALITY_MIN_PLAYERS: Record<Modality, number> = {
@@ -40,6 +41,7 @@ export class MatchesService {
     @InjectRepository(MatchPlayer)
     private readonly matchPlayerRepository: Repository<MatchPlayer>,
     private readonly notificationsService: NotificationsService,
+    private readonly alertsService: AlertsService,
   ) {}
 
   // Valida regras cross-field que não podem ser expressas no DTO:
@@ -112,6 +114,16 @@ export class MatchesService {
     try {
       const saved = await this.matchRepository.save(match);
       this.logger.log(`Partida criada: ${saved.id} por usuário ${userId}`);
+
+      // Disparar alertas para usuários na área — fire-and-forget
+      void this.alertsService.triggerForMatch(
+        saved.id,
+        dto.latitude,
+        dto.longitude,
+        dto.title ?? null,
+        userId,
+      );
+
       return this.findOne(saved.id, userId);
     } catch (error) {
       // Código 23503 = violação de FK no PostgreSQL.
