@@ -10,6 +10,7 @@ import { MatchesService } from './matches.service';
 import { Match } from '../../database/entities/match.entity';
 import { MatchPlayer } from '../../database/entities/match-player.entity';
 import { NotificationsService } from '../notifications/notifications.service';
+import { AlertsService } from '../alerts/alerts.service';
 import { MatchStatus, Modality } from '../../common/types/enums/match.enums';
 import { CreateMatchDto } from './dto/create-match.dto';
 import { UpdateMatchDto } from './dto/update-match.dto';
@@ -119,6 +120,10 @@ describe('MatchesService', () => {
         {
           provide: NotificationsService,
           useValue: { sendPush: jest.fn() },
+        },
+        {
+          provide: AlertsService,
+          useValue: { triggerForMatch: jest.fn() },
         },
       ],
     }).compile();
