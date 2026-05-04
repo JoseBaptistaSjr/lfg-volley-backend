@@ -166,7 +166,12 @@ export class MatchesService {
       .take(limit);
 
     if (level) {
-      qb.andWhere('match.level_filter = :level', { level });
+      // Incluir partidas abertas a todos (level_filter = null) além do nível exato.
+      // level_filter = null significa que qualquer nível pode participar.
+      qb.andWhere(
+        '(match.level_filter = :level OR match.level_filter IS NULL)',
+        { level },
+      );
     }
 
     const [matches, total] = await qb.getManyAndCount();
