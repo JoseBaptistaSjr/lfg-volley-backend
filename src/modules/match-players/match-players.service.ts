@@ -705,8 +705,11 @@ export class MatchPlayersService {
       .andWhere('mp.status IN (:...statuses)', {
         statuses: [MatchPlayerStatus.CONFIRMED, MatchPlayerStatus.WAITLIST],
       })
-      // CONFIRMED primeiro (0), depois WAITLIST (1), dentro de cada grupo por created_at
+      // CONFIRMED primeiro (0), depois WAITLIST (1) ordenados por posição na fila.
+      // NULLS LAST: CONFIRMED têm position=null → ficam após os com posição definida
+      // dentro do próprio grupo, mas o grupo CONFIRMED (0) já vem antes do WAITLIST (1).
       .orderBy(`CASE WHEN mp.status = 'CONFIRMED' THEN 0 ELSE 1 END`, 'ASC')
+      .addOrderBy('mp.position', 'ASC', 'NULLS LAST')
       .addOrderBy('mp.created_at', 'ASC')
       .getMany();
 
