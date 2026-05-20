@@ -409,6 +409,108 @@ describe('MatchesService', () => {
     });
   });
 
+  describe('findOrganized', () => {
+    it('deve retornar partidas organizadas com confirmed_count', async () => {
+      const match = makeMatch({ organizer_id: ORGANIZER_ID });
+      matchRepository.findAndCount = jest.fn().mockResolvedValue([[match], 1]);
+      (matchPlayerRepository.manager.query as jest.Mock).mockResolvedValue([
+        { match_id: MATCH_ID, count: '3' },
+      ]);
+
+      const result = await service.findOrganized(ORGANIZER_ID, 1, 20);
+
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0].confirmed_count).toBe(3);
+      expect(result.meta.total).toBe(1);
+      expect(result.meta.page).toBe(1);
+    });
+
+    it('deve retornar lista vazia se não há partidas organizadas', async () => {
+      matchRepository.findAndCount = jest.fn().mockResolvedValue([[], 0]);
+
+      const result = await service.findOrganized(ORGANIZER_ID, 1, 20);
+
+      expect(result.data).toHaveLength(0);
+      expect(result.meta.total).toBe(0);
+      // Com array vazio, batch count NÃO deve ser chamado
+      expect(matchPlayerRepository.manager.query).not.toHaveBeenCalled();
+    });
+
+    it('deve chamar populateConfirmedCounts (batch query com GROUP BY)', async () => {
+      const match = makeMatch();
+      matchRepository.findAndCount = jest.fn().mockResolvedValue([[match], 1]);
+      (matchPlayerRepository.manager.query as jest.Mock).mockResolvedValue([]);
+
+      await service.findOrganized(ORGANIZER_ID, 1, 20);
+
+      expect(matchPlayerRepository.manager.query).toHaveBeenCalledWith(
+        expect.stringContaining('GROUP BY match_id'),
+        expect.any(Array),
+      );
+    });
+  });
+
+  describe('findParticipating', () => {
+    it('deve retornar partidas em que o usuário participa com confirmed_count', async () => {
+      const match = makeMatch();
+      const mockQb = {
+        innerJoin: jest.fn().mockReturnThis(),
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        skip: jest.fn().mockReturnThis(),
+        take: jest.fn().mockReturnThis(),
+        getManyAndCount: jest.fn().mockResolvedValue([[match], 1]),
+      };
+      matchRepository.createQueryBuilder = jest.fn().mockReturnValue(mockQb);
+      (matchPlayerRepository.manager.query as jest.Mock).mockResolvedValue([
+        { match_id: MATCH_ID, count: '5' },
+      ]);
+
+      const result = await service.findParticipating(ORGANIZER_ID, 1, 20);
+
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0].confirmed_count).toBe(5);
+      expect(result.meta.total).toBe(1);
+    });
+
+    it('deve retornar lista vazia se usuário não participa de nenhuma partida', async () => {
+      const mockQb = {
+        innerJoin: jest.fn().mockReturnThis(),
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        skip: jest.fn().mockReturnThis(),
+        take: jest.fn().mockReturnThis(),
+        getManyAndCount: jest.fn().mockResolvedValue([[], 0]),
+      };
+      matchRepository.createQueryBuilder = jest.fn().mockReturnValue(mockQb);
+
+      const result = await service.findParticipating(ORGANIZER_ID, 1, 20);
+
+      expect(result.data).toHaveLength(0);
+      expect(matchPlayerRepository.manager.query).not.toHaveBeenCalled();
+    });
+
+    it('deve usar leftJoinAndSelect no organizer (não innerJoin)', async () => {
+      const mockQb = {
+        innerJoin: jest.fn().mockReturnThis(),
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        skip: jest.fn().mockReturnThis(),
+        take: jest.fn().mockReturnThis(),
+        getManyAndCount: jest.fn().mockResolvedValue([[], 0]),
+      };
+      matchRepository.createQueryBuilder = jest.fn().mockReturnValue(mockQb);
+
+      await service.findParticipating(ORGANIZER_ID, 1, 20);
+
+      // Garantir que organizer é carregado via leftJoinAndSelect (não innerJoin)
+      expect(mockQb.leftJoinAndSelect).toHaveBeenCalledWith(
+        'match.organizer',
+        'organizer',
+      );
+    });
+  });
+
   describe('findOne com filtro de campos sensíveis', () => {
     const PIX_KEY = 'pix@email.com';
     const WHATSAPP = 'https://chat.whatsapp.com/abc123';
