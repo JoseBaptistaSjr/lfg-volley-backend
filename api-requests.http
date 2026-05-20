@@ -13,6 +13,7 @@
 @targetUserId = UUID_DO_JOGADOR_ALVO
 @ratedUserId = UUID_DO_JOGADOR_AVALIADO
 @matchId = UUID_DA_PARTIDA_AQUI
+@alertId = UUID_DO_ALERTA_AQUI
 
 ### ── AUTH (Supabase) ──────────────────────────────────────────────────────
 # Esses requests vão direto ao Supabase — não passam pelo backend NestJS.
