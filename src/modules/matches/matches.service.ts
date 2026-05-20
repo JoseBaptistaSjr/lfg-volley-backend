@@ -453,6 +453,7 @@ export class MatchesService {
       savedUserIds,
       'Partida cancelada',
       `A partida ${match.title ?? match.location_name} foi cancelada pelo organizador`,
+      { matchId },
     );
 
     // findOne fora da transação — confirmed_count será 0 após cancelamento
