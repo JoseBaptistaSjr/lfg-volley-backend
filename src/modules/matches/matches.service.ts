@@ -218,32 +218,8 @@ export class MatchesService {
 
     const [matches, total] = await qb.getManyAndCount();
 
-    // Batch count: evita N queries individuais — uma query agrupada por partida
-    const matchIds = matches.map((m) => m.id);
-    let countMap = new Map<string, number>();
-
-    if (matchIds.length > 0) {
-      // ANY($1) com array PostgreSQL — mais eficiente que IN com N parâmetros
-      const counts: Array<{ match_id: string; count: string }> =
-        await this.matchPlayerRepository.manager.query(
-          `SELECT match_id, COUNT(*)::int AS count
-           FROM match_players
-           WHERE match_id = ANY($1) AND status = $2
-           GROUP BY match_id`,
-          [matchIds, MatchPlayerStatus.CONFIRMED],
-        );
-
-      countMap = new Map(
-        counts.map((r) => [r.match_id, parseInt(r.count, 10)]),
-      );
-    }
-
     return {
-      data: matches.map((m) => {
-        const dto = this.toDto(m);
-        dto.confirmed_count = countMap.get(m.id) ?? 0;
-        return dto;
-      }),
+      data: await this.populateConfirmedCounts(matches),
       meta: { page, limit, total },
     };
   }
