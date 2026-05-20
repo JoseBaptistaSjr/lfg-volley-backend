@@ -504,3 +504,20 @@ Content-Type: application/json
   "latitude": -23.5614,
   "longitude": -46.6564
 }
+
+### ── MINHAS PARTIDAS ────────────────────────────────────────────────────
+
+### 65. GET /matches/organized — partidas que organizei
+GET {{baseUrl}}/matches/organized
+Authorization: Bearer {{token}}
+
+### 66. GET /matches/organized — paginado (página 1, 5 por página)
+GET {{baseUrl}}/matches/organized?page=1&limit=5
+Authorization: Bearer {{token}}
+
+### 67. GET /matches/participating — partidas em que participo
+GET {{baseUrl}}/matches/participating
+Authorization: Bearer {{token}}
+
+### 68. GET /matches/participating — sem token (401)
+GET {{baseUrl}}/matches/participating
