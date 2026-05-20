@@ -15,6 +15,7 @@ import type { IAuthUser } from '../../common/types/auth-user.interface';
 import { CreateMatchDto } from './dto/create-match.dto';
 import { UpdateMatchDto } from './dto/update-match.dto';
 import { ListMatchesQueryDto } from './dto/list-matches-query.dto';
+import { PaginationQueryDto } from './dto/pagination-query.dto';
 import { MatchResponseDto } from './dto/match-response.dto';
 
 @Controller('matches')
@@ -35,6 +36,34 @@ export class MatchesController {
     meta: { page: number; limit: number; total: number };
   }> {
     return this.matchesService.findNearby(query);
+  }
+
+  // GET /matches/organized — DEVE vir antes de GET :id (rota estática antes de dinâmica)
+  @Get('organized')
+  async findOrganized(
+    @Query() query: PaginationQueryDto,
+    @CurrentUser() user: IAuthUser,
+  ): Promise<{
+    data: MatchResponseDto[];
+    meta: { page: number; limit: number; total: number };
+  }> {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    return this.matchesService.findOrganized(user.id, page, limit);
+  }
+
+  // GET /matches/participating — DEVE vir antes de GET :id (rota estática antes de dinâmica)
+  @Get('participating')
+  async findParticipating(
+    @Query() query: PaginationQueryDto,
+    @CurrentUser() user: IAuthUser,
+  ): Promise<{
+    data: MatchResponseDto[];
+    meta: { page: number; limit: number; total: number };
+  }> {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    return this.matchesService.findParticipating(user.id, page, limit);
   }
 
   @Get(':id')

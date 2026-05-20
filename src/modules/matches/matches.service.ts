@@ -93,6 +93,36 @@ export class MatchesService {
     });
   }
 
+  // Popula confirmed_count em batch para um array de matches.
+  // Evita N queries individuais — uma query agrupada por match.
+  // Reutilizado por findNearby, findOrganized e findParticipating.
+  private async populateConfirmedCounts(
+    matches: Match[],
+  ): Promise<MatchResponseDto[]> {
+    if (matches.length === 0) return [];
+
+    const matchIds = matches.map((m) => m.id);
+
+    const counts: Array<{ match_id: string; count: string }> =
+      await this.matchPlayerRepository.manager.query(
+        `SELECT match_id, COUNT(*)::int AS count
+         FROM match_players
+         WHERE match_id = ANY($1) AND status = $2
+         GROUP BY match_id`,
+        [matchIds, MatchPlayerStatus.CONFIRMED],
+      );
+
+    const countMap = new Map(
+      counts.map((r) => [r.match_id, parseInt(r.count, 10)]),
+    );
+
+    return matches.map((m) => {
+      const dto = this.toDto(m);
+      dto.confirmed_count = countMap.get(m.id) ?? 0;
+      return dto;
+    });
+  }
+
   // Cria uma nova partida com status OPEN.
   // O organizador é o usuário autenticado.
   async create(userId: string, dto: CreateMatchDto): Promise<MatchResponseDto> {
@@ -188,32 +218,66 @@ export class MatchesService {
 
     const [matches, total] = await qb.getManyAndCount();
 
-    // Batch count: evita N queries individuais — uma query agrupada por partida
-    const matchIds = matches.map((m) => m.id);
-    let countMap = new Map<string, number>();
+    return {
+      data: await this.populateConfirmedCounts(matches),
+      meta: { page, limit, total },
+    };
+  }
 
-    if (matchIds.length > 0) {
-      // ANY($1) com array PostgreSQL — mais eficiente que IN com N parâmetros
-      const counts: Array<{ match_id: string; count: string }> =
-        await this.matchPlayerRepository.manager.query(
-          `SELECT match_id, COUNT(*)::int AS count
-           FROM match_players
-           WHERE match_id = ANY($1) AND status = $2
-           GROUP BY match_id`,
-          [matchIds, MatchPlayerStatus.CONFIRMED],
-        );
-
-      countMap = new Map(
-        counts.map((r) => [r.match_id, parseInt(r.count, 10)]),
-      );
-    }
+  // Retorna todas as partidas organizadas pelo userId, ordenadas por data DESC.
+  // Inclui todos os status (CANCELLED incluído — histórico completo).
+  async findOrganized(
+    userId: string,
+    page: number,
+    limit: number,
+  ): Promise<{
+    data: MatchResponseDto[];
+    meta: { page: number; limit: number; total: number };
+  }> {
+    const [matches, total] = await this.matchRepository.findAndCount({
+      where: { organizer: { id: userId } },
+      relations: ['organizer'],
+      order: { scheduled_at: 'DESC' },
+      skip: (page - 1) * limit,
+      take: limit,
+    });
 
     return {
-      data: matches.map((m) => {
-        const dto = this.toDto(m);
-        dto.confirmed_count = countMap.get(m.id) ?? 0;
-        return dto;
-      }),
+      data: await this.populateConfirmedCounts(matches),
+      meta: { page, limit, total },
+    };
+  }
+
+  // Retorna partidas em que o userId é jogador ativo (CONFIRMED ou WAITLIST).
+  // Exclui partidas onde o usuário cancelou ou foi removido.
+  // leftJoinAndSelect no organizer é obrigatório — sem ele, OrganizerDto fica null.
+  async findParticipating(
+    userId: string,
+    page: number,
+    limit: number,
+  ): Promise<{
+    data: MatchResponseDto[];
+    meta: { page: number; limit: number; total: number };
+  }> {
+    const [matches, total] = await this.matchRepository
+      .createQueryBuilder('match')
+      .innerJoin(
+        'match_players',
+        'mp',
+        'mp.match_id = match.id AND mp.user_id = :userId AND mp.status IN (:...statuses)',
+        {
+          userId,
+          statuses: [MatchPlayerStatus.CONFIRMED, MatchPlayerStatus.WAITLIST],
+        },
+      )
+      .leftJoinAndSelect('match.organizer', 'organizer')
+      .orderBy('match.scheduled_at', 'DESC')
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+
+    return {
+      data: await this.populateConfirmedCounts(matches),
       meta: { page, limit, total },
     };
   }
