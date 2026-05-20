@@ -93,6 +93,36 @@ export class MatchesService {
     });
   }
 
+  // Popula confirmed_count em batch para um array de matches.
+  // Evita N queries individuais — uma query agrupada por match.
+  // Reutilizado por findNearby, findOrganized e findParticipating.
+  private async populateConfirmedCounts(
+    matches: Match[],
+  ): Promise<MatchResponseDto[]> {
+    if (matches.length === 0) return [];
+
+    const matchIds = matches.map((m) => m.id);
+
+    const counts: Array<{ match_id: string; count: string }> =
+      await this.matchPlayerRepository.manager.query(
+        `SELECT match_id, COUNT(*)::int AS count
+         FROM match_players
+         WHERE match_id = ANY($1) AND status = $2
+         GROUP BY match_id`,
+        [matchIds, MatchPlayerStatus.CONFIRMED],
+      );
+
+    const countMap = new Map(
+      counts.map((r) => [r.match_id, parseInt(r.count, 10)]),
+    );
+
+    return matches.map((m) => {
+      const dto = this.toDto(m);
+      dto.confirmed_count = countMap.get(m.id) ?? 0;
+      return dto;
+    });
+  }
+
   // Cria uma nova partida com status OPEN.
   // O organizador é o usuário autenticado.
   async create(userId: string, dto: CreateMatchDto): Promise<MatchResponseDto> {
