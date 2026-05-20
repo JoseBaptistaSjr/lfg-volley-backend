@@ -224,6 +224,64 @@ export class MatchesService {
     };
   }
 
+  // Retorna todas as partidas organizadas pelo userId, ordenadas por data DESC.
+  // Inclui todos os status (CANCELLED incluído — histórico completo).
+  async findOrganized(
+    userId: string,
+    page: number,
+    limit: number,
+  ): Promise<{
+    data: MatchResponseDto[];
+    meta: { page: number; limit: number; total: number };
+  }> {
+    const [matches, total] = await this.matchRepository.findAndCount({
+      where: { organizer: { id: userId } },
+      relations: ['organizer'],
+      order: { scheduled_at: 'DESC' },
+      skip: (page - 1) * limit,
+      take: limit,
+    });
+
+    return {
+      data: await this.populateConfirmedCounts(matches),
+      meta: { page, limit, total },
+    };
+  }
+
+  // Retorna partidas em que o userId é jogador ativo (CONFIRMED ou WAITLIST).
+  // Exclui partidas onde o usuário cancelou ou foi removido.
+  // leftJoinAndSelect no organizer é obrigatório — sem ele, OrganizerDto fica null.
+  async findParticipating(
+    userId: string,
+    page: number,
+    limit: number,
+  ): Promise<{
+    data: MatchResponseDto[];
+    meta: { page: number; limit: number; total: number };
+  }> {
+    const [matches, total] = await this.matchRepository
+      .createQueryBuilder('match')
+      .innerJoin(
+        'match_players',
+        'mp',
+        'mp.match_id = match.id AND mp.user_id = :userId AND mp.status IN (:...statuses)',
+        {
+          userId,
+          statuses: [MatchPlayerStatus.CONFIRMED, MatchPlayerStatus.WAITLIST],
+        },
+      )
+      .leftJoinAndSelect('match.organizer', 'organizer')
+      .orderBy('match.scheduled_at', 'DESC')
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+
+    return {
+      data: await this.populateConfirmedCounts(matches),
+      meta: { page, limit, total },
+    };
+  }
+
   // Retorna detalhes de uma partida com dados do organizador.
   // requesterId opcional: se fornecido, aplica filtro condicional em
   // pix_key e whatsapp_group_url baseado no status do solicitante.
