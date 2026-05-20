@@ -203,6 +203,7 @@ export class MatchPlayersService {
           notifyIds,
           'Partida confirmada! 🏐',
           `Quórum atingido para ${match.title ?? match.location_name}`,
+          { matchId },
         );
       }
 
@@ -338,6 +339,7 @@ export class MatchPlayersService {
           [promotedUserId],
           'Vaga confirmada! 🎉',
           `Você foi promovido na partida ${match.title ?? match.location_name}`,
+          { matchId },
         );
       }
 
@@ -361,6 +363,7 @@ export class MatchPlayersService {
             remainingConfirmed.map((mp) => mp.user_id),
             'Atenção! ⚠️',
             `A partida ${match.title ?? match.location_name} precisa de mais jogadores`,
+            { matchId },
           );
         } catch (findError) {
           this.logger.warn(
@@ -537,6 +540,7 @@ export class MatchPlayersService {
         [targetUserId],
         'Removido da partida',
         `Você foi removido da partida ${match.title ?? match.location_name}`,
+        { matchId },
       );
 
       // Push se promoveu alguém da waitlist
@@ -545,6 +549,7 @@ export class MatchPlayersService {
           [promotedUserId],
           'Vaga confirmada! 🎉',
           `Você foi promovido na partida ${match.title ?? match.location_name}`,
+          { matchId },
         );
       }
 
@@ -569,6 +574,7 @@ export class MatchPlayersService {
             remainingConfirmed.map((mp) => mp.user_id),
             'Atenção! ⚠️',
             `A partida ${match.title ?? match.location_name} precisa de mais jogadores`,
+            { matchId },
           );
         } catch (findError) {
           this.logger.warn(
