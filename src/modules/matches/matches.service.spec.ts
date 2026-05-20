@@ -413,7 +413,7 @@ describe('MatchesService', () => {
     it('deve retornar partidas organizadas com confirmed_count', async () => {
       const match = makeMatch({ organizer_id: ORGANIZER_ID });
       matchRepository.findAndCount = jest.fn().mockResolvedValue([[match], 1]);
-      (matchPlayerRepository.manager.query as jest.Mock).mockResolvedValue([
+      matchPlayerRepository.manager.query.mockResolvedValue([
         { match_id: MATCH_ID, count: '3' },
       ]);
 
@@ -439,7 +439,7 @@ describe('MatchesService', () => {
     it('deve chamar populateConfirmedCounts (batch query com GROUP BY)', async () => {
       const match = makeMatch();
       matchRepository.findAndCount = jest.fn().mockResolvedValue([[match], 1]);
-      (matchPlayerRepository.manager.query as jest.Mock).mockResolvedValue([]);
+      matchPlayerRepository.manager.query.mockResolvedValue([]);
 
       await service.findOrganized(ORGANIZER_ID, 1, 20);
 
@@ -462,7 +462,7 @@ describe('MatchesService', () => {
         getManyAndCount: jest.fn().mockResolvedValue([[match], 1]),
       };
       matchRepository.createQueryBuilder = jest.fn().mockReturnValue(mockQb);
-      (matchPlayerRepository.manager.query as jest.Mock).mockResolvedValue([
+      matchPlayerRepository.manager.query.mockResolvedValue([
         { match_id: MATCH_ID, count: '5' },
       ]);
 
