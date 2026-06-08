@@ -238,6 +238,7 @@ id | timestamp         | name
 ## Commits desta branch
 
 ```
+f1e188d  docs: document Supabase hardening results
 766b8d3  chore: revoke public grants on app tables
 d9e006f  docs: document Supabase security hardening results
 352a022  chore: revoke remaining PostGIS RPC grants
