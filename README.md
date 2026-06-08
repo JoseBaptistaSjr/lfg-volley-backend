@@ -1,98 +1,233 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Falta 1 / LFG Volley — Backend
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+API REST do aplicativo mobile de matchmaking para vôlei de praia e areia amador. O ciclo central é simples: **Encontrar → Entrar → Jogar → Avaliar → Repetir.**
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+---
 
-## Description
+## Stack
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+| Camada | Tecnologia |
+|---|---|
+| Framework | NestJS 11 + TypeScript |
+| ORM | TypeORM 0.3 |
+| Banco de dados | PostgreSQL + PostGIS |
+| Autenticação | Supabase Auth (JWT) |
+| Notificações push | Expo Notifications API |
+| Testes | Jest + ts-jest |
+| Deploy | Render.com |
+| Banco gerenciado | Supabase (PostgreSQL 17) |
 
-## Project setup
+---
 
-```bash
-$ npm install
+## Arquitetura
+
+```
+App Mobile (Expo)
+  │
+  ├── supabase.auth.*  →  Supabase Auth  (login, token JWT)
+  │
+  └── axios + JWT      →  API NestJS (este repositório)
+                              │
+                              ├── SupabaseAuthGuard  (valida JWT em cada request)
+                              │
+                              └── TypeORM (postgres)  →  PostgreSQL/PostGIS
 ```
 
-## Compile and run the project
+O mobile **nunca acessa o banco diretamente**. Todo acesso a dados passa pela API NestJS, que valida o token Supabase e opera o banco via TypeORM como o role `postgres`.
+
+---
+
+## Funcionalidades implementadas
+
+### Usuários
+- `GET /api/v1/users/me` — primeiro acesso cria o perfil (upsert), demais retornam o perfil existente
+- `PATCH /api/v1/users/me` — atualização de perfil
+- `GET /api/v1/users/:userId/stats` — estatísticas de skill, conduta e no-shows
+
+### Partidas
+- `POST /api/v1/matches` — cria partida com validações de modalidade, quórum e datas
+- `GET /api/v1/matches` — busca por localização via PostGIS (`ST_DWithin`) com filtros de nível e status
+- `GET /api/v1/matches/organized` — partidas organizadas pelo usuário autenticado (paginado)
+- `GET /api/v1/matches/participating` — partidas em que o usuário é jogador ativo (paginado)
+- `GET /api/v1/matches/:id` — detalhes de uma partida; `pix_key` e `whatsapp_group_url` visíveis apenas para confirmados
+- `PATCH /api/v1/matches/:id` — atualização (apenas organizador, apenas status OPEN)
+- `DELETE /api/v1/matches/:id` — cancelamento semântico (muda status para CANCELLED, não apaga)
+
+### Jogadores da partida
+- `POST /api/v1/matches/:matchId/players` — entrar na partida (lock pessimista, waitlist automática)
+- `DELETE /api/v1/matches/:matchId/players` — sair da partida (contabiliza no-show fora do prazo, promove waitlist)
+- `GET /api/v1/matches/:matchId/players` — lista de jogadores com status e posição
+- `PATCH /api/v1/matches/:matchId/players/:userId/payment` — toggle de pagamento PENDING ↔ PAID (organizador)
+- `DELETE /api/v1/matches/:matchId/players/:userId` — remover jogador (organizador, promove waitlist)
+- `PATCH /api/v1/matches/:matchId/players/:userId/promote` — promover da waitlist manualmente (organizador)
+
+### Avaliações
+- `POST /api/v1/matches/:matchId/ratings` — avaliar jogador (8 validações de permissão e prazo, proteção contra race condition)
+- `GET /api/v1/matches/:matchId/ratings` — avaliações dadas pelo usuário autenticado naquela partida (cegas)
+
+### Notificações push
+- `POST /api/v1/notifications/token` — registrar dispositivo (upsert por device_id)
+- `DELETE /api/v1/notifications/token/:deviceId` — desativar token ao fazer logout
+
+### Alertas de localização
+- `POST /api/v1/alerts` — criar alerta de partidas próximas (limite de 5 por usuário)
+- `GET /api/v1/alerts` — listar alertas do usuário
+- `PATCH /api/v1/alerts/:id` — atualizar alerta
+- `DELETE /api/v1/alerts/:id` — remover alerta
+
+### Health check
+- `GET /api/v1/health` — endpoint público para monitoramento
+
+---
+
+## Segurança
+
+- **Autenticação global:** `SupabaseAuthGuard` aplicado em todos os endpoints; use `@Public()` para exceções explícitas
+- **Rate limiting:** 60 requisições por minuto por IP via `ThrottlerModule`
+- **Headers HTTP:** `helmet` configurado no bootstrap
+- **CORS:** aberto em desenvolvimento, restrito por `ALLOWED_ORIGINS` em produção
+- **Validação de DTOs:** `ValidationPipe` global com `whitelist` e `forbidNonWhitelisted`
+- **RLS habilitado:** todas as tabelas do app têm Row Level Security ligado no banco
+- **Grants removidos:** `anon` e `authenticated` não têm acesso direto às tabelas do app
+- **Alertas residuais:** objetos PostGIS gerenciados pelo `supabase_admin` — detalhes em [`docs/supabase-security-hardening.md`](docs/supabase-security-hardening.md)
+
+---
+
+## Requisitos
+
+- Node.js >= 20
+- npm >= 10
+- Projeto no [Supabase](https://supabase.com) com extensão PostGIS habilitada
+- (Opcional) PostgreSQL local com PostGIS para desenvolvimento sem Supabase
+
+---
+
+## Variáveis de ambiente
+
+Copie `.env.example` para `.env` e preencha:
 
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+cp .env.example .env
 ```
 
-## Run tests
+| Variável | Descrição |
+|---|---|
+| `DATABASE_URL` | String de conexão PostgreSQL completa (`postgresql://user:pass@host:5432/db`) |
+| `SUPABASE_URL` | URL do projeto Supabase (`https://xxx.supabase.co`) |
+| `SUPABASE_ANON_KEY` | Chave anon do Supabase (usada para validar tokens JWT) |
+| `NODE_ENV` | `development` ou `production` |
+| `APP_PORT` | Porta da API (padrão: `3000`) |
+| `API_PREFIX` | Prefixo dos endpoints (padrão: `api/v1`) |
+| `ALLOWED_ORIGINS` | Origens permitidas no CORS em produção, separadas por vírgula (deixe vazio para apenas app mobile) |
+| `EXPO_ACCESS_TOKEN` | Token da Expo Push API para envio de notificações |
+
+---
+
+## Instalação
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+npm install
 ```
 
-## Deployment
+---
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+## Rodando em desenvolvimento
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+npm run start:dev
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+A API ficará disponível em `http://localhost:3000/api/v1`.
+Health check: `http://localhost:3000/api/v1/health`.
 
-## Resources
+---
 
-Check out a few resources that may come in handy when working with NestJS:
+## Build
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+```bash
+npm run build
+```
 
-## Support
+Output gerado em `dist/`.
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+---
 
-## Stay in touch
+## Produção
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+```bash
+npm run start:prod
+```
 
-## License
+---
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+## Testes
+
+```bash
+# Unitários
+npm test
+
+# Com cobertura
+npm run test:cov
+
+# Watch mode
+npm run test:watch
+```
+
+Os testes unitários ficam ao lado dos arquivos (`*.service.spec.ts`). Erros de rede/banco nos logs durante os testes são esperados — fazem parte dos mocks de caminhos de falha.
+
+---
+
+## Migrations
+
+As migrations são gerenciadas pelo TypeORM CLI. **`synchronize` está desabilitado** — o banco nunca é alterado automaticamente.
+
+```bash
+# Gerar migration a partir das mudanças nas entidades
+npm run typeorm:generate -- src/database/migrations/NomeDaMigration
+
+# Aplicar migrations pendentes
+npm run typeorm:run
+
+# Reverter a última migration aplicada
+npm run typeorm:revert
+```
+
+> **Atenção:** sempre valide em ambiente de desenvolvimento ou staging antes de rodar `typeorm:run` em produção. Faça backup antes de qualquer migration em produção.
+
+---
+
+## Estrutura de pastas
+
+```
+src/
+├── common/
+│   ├── decorators/        # @CurrentUser, @Public
+│   ├── filters/           # GlobalExceptionFilter
+│   ├── guards/            # SupabaseAuthGuard
+│   ├── interceptors/      # TransformResponseInterceptor
+│   └── types/
+│       └── enums/         # MatchStatus, Modality, PaymentStatus, etc.
+├── config/
+│   ├── database.config.ts
+│   ├── supabase.config.ts
+│   └── typeorm-cli.config.ts
+├── database/
+│   ├── entities/          # User, Match, MatchPlayer, Rating, PushToken, Alert
+│   └── migrations/        # Histórico completo de migrations
+└── modules/
+    ├── alerts/
+    ├── match-players/
+    ├── matches/
+    ├── notifications/
+    ├── ratings/
+    └── users/
+
+docs/
+└── supabase-security-hardening.md   # Registro do processo de hardening de segurança
+```
+
+---
+
+## Documentação adicional
+
+- [Supabase Security Hardening](docs/supabase-security-hardening.md) — processo de hardening, migrations de segurança aplicadas, alertas residuais e próximos caminhos
