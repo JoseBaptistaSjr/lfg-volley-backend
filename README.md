@@ -133,6 +133,40 @@ cp .env.example .env
 
 ---
 
+## Setup local com Docker
+
+O Docker Compose sobe um PostgreSQL 17 + PostGIS 3.5 local — mesma versão do Supabase de produção.
+
+```bash
+# Subir o banco local
+docker compose up -d
+
+# Copiar variáveis de ambiente para desenvolvimento local
+cp .env.local.example .env
+# Preencha SUPABASE_URL e SUPABASE_ANON_KEY com os valores do seu projeto Supabase
+
+# Instalar dependências
+npm install
+
+# Aplicar migrations no banco local
+npm run typeorm:run
+
+# Iniciar o servidor
+npm run start:dev
+```
+
+```bash
+# Parar o container (mantém os dados)
+docker compose down
+
+# Parar e apagar o banco local completamente
+docker compose down -v
+```
+
+> **Atenção:** `docker compose down -v` apaga o volume com todos os dados locais. Use apenas quando quiser resetar o ambiente.
+
+---
+
 ## Instalação
 
 ```bash
