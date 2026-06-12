@@ -352,7 +352,7 @@ export class MatchesService {
       throw new NotFoundException('Partida não encontrada');
     }
 
-    if (match.organizer_id !== userId) {
+    if (match.organizer.id !== userId) {
       throw new ForbiddenException(
         'Apenas o organizador pode atualizar a partida',
       );
@@ -403,7 +403,7 @@ export class MatchesService {
       throw new NotFoundException('Partida não encontrada');
     }
 
-    if (match.organizer_id !== userId) {
+    if (match.organizer.id !== userId) {
       throw new ForbiddenException(
         'Apenas o organizador pode cancelar a partida',
       );
