@@ -350,6 +350,28 @@ describe('MatchesService', () => {
       expect(result.status).toBe(MatchStatus.CANCELLED);
     });
 
+    it('deve cancelar quando @RelationId não está populado mas organizer está carregado via relation', async () => {
+      // Regressão: TypeORM com relations: ['organizer'] pode não popular o campo
+      // @RelationId (organizer_id). O serviço deve usar match.organizer.id — garantido
+      // pelo JOIN — em vez de match.organizer_id, que pode ser undefined em produção.
+      const matchWithoutRelationId = {
+        ...makeMatch({ status: MatchStatus.OPEN }),
+        organizer_id: undefined as unknown as string,
+        organizer: { id: ORGANIZER_ID },
+      };
+      matchRepository.findOne
+        .mockResolvedValueOnce(matchWithoutRelationId)
+        .mockResolvedValueOnce({
+          ...makeMatch({ status: MatchStatus.CANCELLED }),
+          organizer: { id: ORGANIZER_ID },
+        });
+      matchPlayerRepository.count.mockResolvedValue(0);
+
+      const result = await service.cancel(MATCH_ID, ORGANIZER_ID);
+
+      expect(result.status).toBe(MatchStatus.CANCELLED);
+    });
+
     it('não deve finalizar cancel se update de players falha (rollback)', async () => {
       const match = makeMatch({ organizer_id: ORGANIZER_ID });
       matchRepository.findOne.mockResolvedValue({

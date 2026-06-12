@@ -352,7 +352,7 @@ export class MatchesService {
       throw new NotFoundException('Partida não encontrada');
     }
 
-    if (match.organizer_id !== userId) {
+    if (match.organizer.id !== userId) {
       throw new ForbiddenException(
         'Apenas o organizador pode atualizar a partida',
       );
@@ -403,7 +403,7 @@ export class MatchesService {
       throw new NotFoundException('Partida não encontrada');
     }
 
-    if (match.organizer_id !== userId) {
+    if (match.organizer.id !== userId) {
       throw new ForbiddenException(
         'Apenas o organizador pode cancelar a partida',
       );
@@ -416,13 +416,14 @@ export class MatchesService {
       throw new BadRequestException('Partida já está cancelada ou encerrada');
     }
 
-    // Coletar jogadores ANTES da transação — após, já serão CANCELLED
+    // Coletar jogadores ANTES da transação — após, já serão CANCELLED.
+    // select omitido: @RelationId não é suportado como coluna em FindOptions.select
+    // do TypeORM 0.3.x; user_id é populado automaticamente sem select explícito.
     const playersToNotify = await this.matchPlayerRepository.find({
       where: {
         match: { id: matchId },
         status: In([MatchPlayerStatus.CONFIRMED, MatchPlayerStatus.WAITLIST]),
       },
-      select: ['user_id'],
     });
     const savedUserIds = playersToNotify.map((mp) => mp.user_id);
 
