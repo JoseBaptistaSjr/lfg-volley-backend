@@ -243,17 +243,25 @@ describe('MatchPlayersService', () => {
       });
     });
 
-    it('deve lançar ForbiddenException se jogador foi removido pelo organizador', async () => {
+    it('deve reativar registro REMOVED→CONFIRMED ao reentrar (remover não bane)', async () => {
+      const removedMp = makeMatchPlayer({
+        status: MatchPlayerStatus.REMOVED,
+      });
       mockManager.findOne
         .mockResolvedValueOnce(makeMatch())
-        .mockResolvedValueOnce(
-          makeMatchPlayer({ status: MatchPlayerStatus.REMOVED }),
-        );
-
-      await expect(service.join(MATCH_ID, USER_ID)).rejects.toThrow(
-        ForbiddenException,
+        .mockResolvedValueOnce(removedMp);
+      mockManager.count.mockResolvedValue(10);
+      mockManager.save.mockResolvedValue(
+        makeMatchPlayer({ status: MatchPlayerStatus.CONFIRMED }),
       );
-      expect(mockQr.rollbackTransaction).toHaveBeenCalled();
+      mockMatchPlayerRepo.findOne.mockResolvedValue(
+        makeMatchPlayer({ status: MatchPlayerStatus.CONFIRMED }),
+      );
+
+      const result = await service.join(MATCH_ID, USER_ID);
+
+      expect(mockManager.save).toHaveBeenCalled();
+      expect(result.status).toBe(MatchPlayerStatus.CONFIRMED);
     });
 
     it('deve fazer rollback em caso de erro inesperado', async () => {
