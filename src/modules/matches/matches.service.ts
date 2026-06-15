@@ -182,7 +182,7 @@ export class MatchesService {
       longitude,
       radius_km = 10,
       level,
-      status = MatchStatus.OPEN,
+      status,
       page = 1,
       limit = 20,
     } = query;
@@ -202,10 +202,20 @@ export class MatchesService {
         )`,
         { lat: latitude, lng: longitude, radiusMeters },
       )
-      .andWhere('match.status = :status', { status })
       .orderBy('match.scheduled_at', 'ASC')
       .skip(offset)
       .take(limit);
+
+    if (status) {
+      // Filtro exato quando o cliente informa um status específico.
+      qb.andWhere('match.status = :status', { status });
+    } else {
+      // Listagem pública padrão: partidas ativas (OPEN e CONFIRMED).
+      // CONFIRMED/lotadas permanecem visíveis; CANCELLED e CLOSED ficam de fora.
+      qb.andWhere('match.status IN (:...statuses)', {
+        statuses: [MatchStatus.OPEN, MatchStatus.CONFIRMED],
+      });
+    }
 
     if (level) {
       // Incluir partidas abertas a todos (level_filter = null) além do nível exato.

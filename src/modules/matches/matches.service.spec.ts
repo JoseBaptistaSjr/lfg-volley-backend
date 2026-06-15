@@ -239,6 +239,75 @@ describe('MatchesService', () => {
       expect(result.meta.total).toBe(0);
       expect(result.data).toHaveLength(0);
     });
+
+    it('sem status na query, filtra por OPEN e CONFIRMED (lotadas continuam visíveis)', async () => {
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+      const qb = matchRepository.createQueryBuilder();
+
+      await service.findNearby({
+        latitude: -23.5505,
+        longitude: -46.6333,
+        page: 1,
+        limit: 20,
+      });
+
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+      expect(qb.andWhere).toHaveBeenCalledWith('match.status IN (:...statuses)', {
+        statuses: [MatchStatus.OPEN, MatchStatus.CONFIRMED],
+      });
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+      expect(qb.andWhere).not.toHaveBeenCalledWith('match.status = :status', {
+        status: MatchStatus.OPEN,
+      });
+    });
+
+    it('lista partida CONFIRMED lotada (confirmed_count === max_players)', async () => {
+      const fullMatch = makeMatch({
+        status: MatchStatus.CONFIRMED,
+        max_players: 4,
+      });
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+      const qb = matchRepository.createQueryBuilder();
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+      (qb.getManyAndCount as jest.Mock).mockResolvedValue([[fullMatch], 1]);
+      matchPlayerRepository.manager.query.mockResolvedValue([
+        { match_id: MATCH_ID, count: 4 },
+      ]);
+
+      const result = await service.findNearby({
+        latitude: -23.5505,
+        longitude: -46.6333,
+        page: 1,
+        limit: 20,
+      });
+
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0].status).toBe(MatchStatus.CONFIRMED);
+      expect(result.data[0].confirmed_count).toBe(4);
+    });
+
+    it('com status explícito, aplica filtro exato de igualdade', async () => {
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+      const qb = matchRepository.createQueryBuilder();
+
+      await service.findNearby({
+        latitude: -23.5505,
+        longitude: -46.6333,
+        status: MatchStatus.CONFIRMED,
+        page: 1,
+        limit: 20,
+      });
+
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+      expect(qb.andWhere).toHaveBeenCalledWith('match.status = :status', {
+        status: MatchStatus.CONFIRMED,
+      });
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+      expect(qb.andWhere).not.toHaveBeenCalledWith(
+        'match.status IN (:...statuses)',
+        { statuses: [MatchStatus.OPEN, MatchStatus.CONFIRMED] },
+      );
+    });
   });
 
   describe('findOne', () => {
