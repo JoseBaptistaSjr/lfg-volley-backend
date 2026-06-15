@@ -111,11 +111,10 @@ export class MatchPlayersService {
         throw new ConflictException('Você já está inscrito nesta partida');
       }
 
-      if (existing?.status === MatchPlayerStatus.REMOVED) {
-        throw new ForbiddenException(
-          'Você foi removido desta partida pelo organizador',
-        );
-      }
+      // Registro REMOVED (ou CANCELLED) é reativado abaixo — remover não bane.
+      // Remoção pelo organizador é pontual; o jogador pode reentrar livremente.
+      // Banimento explícito do perfil será tratado por feature futura de bloqueio
+      // por organizador, não como efeito colateral implícito da remoção.
 
       // Contar confirmados ANTES de salvar para decidir status
       const confirmedCount = await qr.manager.count(MatchPlayer, {
