@@ -34,9 +34,12 @@ export class ListMatchesQueryDto {
   @IsOptional()
   level?: PlayerLevel;
 
+  // Sem default: ausência significa "listagem pública padrão" (OPEN + CONFIRMED).
+  // Partidas CONFIRMED/lotadas devem continuar visíveis — alguém pode cancelar
+  // de última hora ou entrar na waitlist. Filtro exato só quando informado.
   @IsEnum(MatchStatus)
   @IsOptional()
-  status?: MatchStatus = MatchStatus.OPEN;
+  status?: MatchStatus;
 
   @IsInt()
   @Min(1)
