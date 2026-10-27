@@ -75,8 +75,8 @@ export class RatingsService {
     }
 
     // 4. Status permite avaliação.
-    // CLOSED é aceito antecipando a transição automática futura (Etapa 08/09)
-    // quando a partida encerrar pelo prazo. Atualmente só CONFIRMED é alcançável.
+    // CONFIRMED cobre a janela entre scheduled_at e a próxima execução do
+    // MatchLifecycleService, que move a partida para CLOSED.
     if (
       match.status !== MatchStatus.CONFIRMED &&
       match.status !== MatchStatus.CLOSED

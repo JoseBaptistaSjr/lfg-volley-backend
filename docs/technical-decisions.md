@@ -200,3 +200,19 @@ O Sonnet deve fazer as duas etapas em sequência na mesma resposta — rascunho 
 **Justificativa**: Opus é caro em tokens — reservar pra decisões de alto impacto. Sonnet é eficiente pra gerar prompts padronizados. A etapa de refinamento substitui o fluxo anterior de usar Gemini + Claude para gerar e refinar. Sonnet consegue fazer ambos com qualidade desde que seja instruído explicitamente a revisar. Claude Code executa melhor com instruções estruturadas e contexto claro (claude.md). Uma etapa por vez evita outputs incompletos e facilita review.
 
 **Data**: 2025-04-17
+
+---
+
+## DT-014 — Ciclo de vida automático das partidas com @nestjs/schedule
+
+**Decisão**: Job agendado (`MatchLifecycleService`, a cada 5 minutos) faz as transições de status baseadas no tempo:
+- `OPEN` com `confirmation_deadline` vencido → `CANCELLED` (quórum não atingido), com push para jogadores e organizador.
+- `CONFIRMED` com `scheduled_at` no passado → `CLOSED`.
+
+**Alternativas consideradas**: pg_cron no Supabase (lógica de negócio fora do código e sem testes), status calculado na leitura (espalha a regra por todas as queries).
+
+**Justificativa**: Sem a transição, `CLOSED` nunca era alcançado — partidas passadas ficavam visíveis na Home e partidas sem quórum ficavam `OPEN` para sempre. `@nestjs/schedule` é o pacote oficial do NestJS, mantém a regra testável junto ao domínio. Cada partida expirada é tratada em transação com o mesmo lock pessimista de join/leave, com re-checagem de status sob lock.
+
+**Limitação conhecida**: no plano free do Render a instância hiberna e o job não roda enquanto ela dorme. As leituras críticas não dependem do job: a listagem pública filtra `scheduled_at > NOW()` e join/leave rejeitam partidas passadas.
+
+**Data**: 2026-10-26

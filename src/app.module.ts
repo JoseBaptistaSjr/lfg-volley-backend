@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { TypeOrmModuleOptions } from '@nestjs/typeorm';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { ScheduleModule } from '@nestjs/schedule';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import databaseConfig from './config/database.config';
 import supabaseConfig from './config/supabase.config';
@@ -41,6 +42,8 @@ import { AppService } from './app.service';
         limit: 60,
       },
     ]),
+    // Jobs agendados (ciclo de vida das partidas: expirar e encerrar)
+    ScheduleModule.forRoot(),
     UsersModule,
     MatchesModule,
     MatchPlayersModule,

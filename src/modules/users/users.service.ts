@@ -5,7 +5,10 @@ import { plainToInstance } from 'class-transformer';
 import { User } from '../../database/entities/user.entity';
 import { MatchPlayer } from '../../database/entities/match-player.entity';
 import { Rating } from '../../database/entities/rating.entity';
-import { MatchPlayerStatus } from '../../common/types/enums/match.enums';
+import {
+  MatchPlayerStatus,
+  MatchStatus,
+} from '../../common/types/enums/match.enums';
 import { IAuthUser } from '../../common/types/auth-user.interface';
 import { UserResponseDto } from './dto/user-response.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -104,9 +107,14 @@ export class UsersService {
       throw new NotFoundException('Usuário não encontrado');
     }
 
-    // Total de partidas como CONFIRMED
+    // Total de partidas jogadas: CONFIRMED em partidas já encerradas (CLOSED).
+    // Partidas futuras ou canceladas não contam.
     const totalMatches: number = await this.matchPlayerRepository.count({
-      where: { user: { id: userId }, status: MatchPlayerStatus.CONFIRMED },
+      where: {
+        user: { id: userId },
+        status: MatchPlayerStatus.CONFIRMED,
+        match: { status: MatchStatus.CLOSED },
+      },
     });
 
     // Query combinada: total + skill_votes + conduct_votes em um único round trip.

@@ -9,6 +9,10 @@ import { Rating } from '../../database/entities/rating.entity';
 import { IAuthUser } from '../../common/types/auth-user.interface';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { PlayerLevel } from '../../common/types/enums/user.enums';
+import {
+  MatchPlayerStatus,
+  MatchStatus,
+} from '../../common/types/enums/match.enums';
 
 const makeAuthUser = (overrides: Partial<IAuthUser> = {}): IAuthUser => ({
   id: 'uuid-test-123',
@@ -193,6 +197,14 @@ describe('UsersService', () => {
       const result = await service.getPlayerStats('uuid-test-123');
 
       expect(result.total_matches).toBe(5);
+      // Só conta participações CONFIRMED em partidas já encerradas
+      expect(matchPlayerRepository.count).toHaveBeenCalledWith({
+        where: {
+          user: { id: 'uuid-test-123' },
+          status: MatchPlayerStatus.CONFIRMED,
+          match: { status: MatchStatus.CLOSED },
+        },
+      });
       expect(result.total_ratings_received).toBe(10);
       expect(result.skill_votes.balanced).toBe(6);
       expect(result.skill_votes.above).toBe(4);
