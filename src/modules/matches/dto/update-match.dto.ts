@@ -13,6 +13,7 @@ import {
   MinLength,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { IsOptionalNotNull } from '../../../common/decorators/is-optional-not-null.decorator';
 import { PlayerLevel } from '../../../common/types/enums/user.enums';
 
 // Campos que o organizador pode alterar após criação.
@@ -26,12 +27,12 @@ export class UpdateMatchDto {
 
   @IsString()
   @MinLength(1)
-  @IsOptional()
+  @IsOptionalNotNull()
   location_name?: string;
 
   @IsString()
   @MinLength(1)
-  @IsOptional()
+  @IsOptionalNotNull()
   location_address?: string;
 
   @IsUrl()
@@ -40,16 +41,16 @@ export class UpdateMatchDto {
 
   @IsLatitude()
   @Type(() => Number)
-  @IsOptional()
+  @IsOptionalNotNull()
   latitude?: number;
 
   @IsLongitude()
   @Type(() => Number)
-  @IsOptional()
+  @IsOptionalNotNull()
   longitude?: number;
 
   @IsDateString()
-  @IsOptional()
+  @IsOptionalNotNull()
   scheduled_at?: string;
 
   @IsEnum(PlayerLevel)
@@ -72,13 +73,13 @@ export class UpdateMatchDto {
   whatsapp_group_url?: string;
 
   @IsDateString()
-  @IsOptional()
+  @IsOptionalNotNull()
   confirmation_deadline?: string;
 
   @IsInt()
   @Min(0)
   @Max(168)
   @Type(() => Number)
-  @IsOptional()
+  @IsOptionalNotNull()
   cancel_deadline_hours?: number;
 }
