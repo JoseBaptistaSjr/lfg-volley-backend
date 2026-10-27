@@ -1,11 +1,16 @@
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const logger = new Logger('Bootstrap');
+
+  // Confia no primeiro proxy (load balancer do Render). Sem isso, req.ip é o IP
+  // do proxy e o ThrottlerGuard aplica um único limite para TODOS os usuários.
+  app.set('trust proxy', 1);
 
   // Headers de segurança HTTP
   app.use(helmet());

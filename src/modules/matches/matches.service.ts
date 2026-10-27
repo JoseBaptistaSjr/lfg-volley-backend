@@ -202,6 +202,8 @@ export class MatchesService {
         )`,
         { lat: latitude, lng: longitude, radiusMeters },
       )
+      // Apenas partidas futuras — partidas que já aconteceram não são joináveis
+      .andWhere('match.scheduled_at > NOW()')
       .orderBy('match.scheduled_at', 'ASC')
       .skip(offset)
       .take(limit);
