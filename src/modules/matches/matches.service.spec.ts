@@ -252,9 +252,12 @@ describe('MatchesService', () => {
       });
 
       // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-      expect(qb.andWhere).toHaveBeenCalledWith('match.status IN (:...statuses)', {
-        statuses: [MatchStatus.OPEN, MatchStatus.CONFIRMED],
-      });
+      expect(qb.andWhere).toHaveBeenCalledWith(
+        'match.status IN (:...statuses)',
+        {
+          statuses: [MatchStatus.OPEN, MatchStatus.CONFIRMED],
+        },
+      );
       // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
       expect(qb.andWhere).not.toHaveBeenCalledWith('match.status = :status', {
         status: MatchStatus.OPEN,
