@@ -62,6 +62,7 @@ const makeMatchPlayer = (overrides: Partial<MatchPlayer> = {}): MatchPlayer =>
 
 describe('MatchPlayersService', () => {
   let service: MatchPlayersService;
+  let notificationsService: { sendPush: jest.Mock };
 
   // Mock do manager da transação
   const mockManager = {
@@ -126,6 +127,7 @@ describe('MatchPlayersService', () => {
     }).compile();
 
     service = module.get<MatchPlayersService>(MatchPlayersService);
+    notificationsService = module.get(NotificationsService);
   });
 
   afterEach(() => jest.clearAllMocks());
@@ -822,6 +824,32 @@ describe('MatchPlayersService', () => {
         status: MatchStatus.CONFIRMED,
       });
       expect(result.status).toBe(MatchPlayerStatus.CONFIRMED);
+      // Jogador promovido manualmente é notificado
+      expect(notificationsService.sendPush).toHaveBeenCalledWith(
+        [USER_ID],
+        'Vaga confirmada! 🎉',
+        expect.any(String),
+        { matchId: MATCH_ID },
+      );
+    });
+
+    it('não deve chamar rollback se o reload falhar após o commit', async () => {
+      mockManager.findOne
+        .mockResolvedValueOnce(
+          makeMatch({ organizer_id: OTHER_USER_ID, status: MatchStatus.OPEN }),
+        )
+        .mockResolvedValueOnce(
+          makeMatchPlayer({ status: MatchPlayerStatus.WAITLIST, position: 1 }),
+        );
+      mockManager.count.mockResolvedValue(8);
+      mockMatchPlayerRepo.findOne.mockRejectedValue(new Error('db down'));
+
+      await expect(
+        service.promotePlayer(MATCH_ID, USER_ID, OTHER_USER_ID),
+      ).rejects.toThrow('db down');
+      expect(mockQr.commitTransaction).toHaveBeenCalled();
+      expect(mockQr.rollbackTransaction).not.toHaveBeenCalled();
+      expect(mockQr.release).toHaveBeenCalled();
     });
 
     it('deve lançar BadRequestException se jogador já está CONFIRMED', async () => {
