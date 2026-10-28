@@ -52,7 +52,9 @@ describe('MatchesService', () => {
     create: jest.Mock;
     save: jest.Mock;
     findOne: jest.Mock;
+    findAndCount: jest.Mock;
     createQueryBuilder: jest.Mock;
+    manager: { transaction: jest.Mock };
   }>;
   let matchPlayerRepository: {
     count: jest.Mock;
@@ -86,6 +88,7 @@ describe('MatchesService', () => {
       create: jest.fn(),
       save: jest.fn(),
       findOne: jest.fn(),
+      findAndCount: jest.fn(),
       createQueryBuilder: jest.fn().mockReturnValue(mockQueryBuilder),
       manager: {
         transaction: jest
@@ -197,7 +200,11 @@ describe('MatchesService', () => {
     });
 
     it('deve lançar BadRequestException quando organizador não existe no banco (FK 23503)', async () => {
-      const fkError = new QueryFailedError('INSERT', [], { code: '23503' });
+      const fkError = new QueryFailedError(
+        'INSERT',
+        [],
+        Object.assign(new Error(), { code: '23503' }),
+      );
       matchRepository.create.mockReturnValue(makeMatch());
       matchRepository.save.mockRejectedValue(fkError);
 
@@ -416,7 +423,7 @@ describe('MatchesService', () => {
       const result = await service.cancel(MATCH_ID, ORGANIZER_ID);
 
       // Transação foi chamada
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+
       expect(matchRepository.manager.transaction).toHaveBeenCalled();
       // Status final é CANCELLED
       expect(result.status).toBe(MatchStatus.CANCELLED);
@@ -462,8 +469,7 @@ describe('MatchesService', () => {
         }),
       };
 
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-      (matchRepository.manager.transaction as jest.Mock).mockImplementationOnce(
+      matchRepository.manager.transaction.mockImplementationOnce(
         async (callback: (m: typeof failingTxManager) => Promise<void>) =>
           callback(failingTxManager),
       );
