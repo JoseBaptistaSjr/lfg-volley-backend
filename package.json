@@ -26,7 +26,8 @@
     "test:e2e:db:down": "docker compose -f docker-compose.e2e.yml down",
     "typecheck": "tsc --noEmit",
     "lint:check": "eslint \"{src,test}/**/*.ts\"",
-    "migration:run:prod": "typeorm migration:run -d dist/config/typeorm-cli.config.js"
+    "migration:run:prod": "typeorm migration:run -d dist/config/typeorm-cli.config.js",
+    "seed:demo": "ts-node -P tsconfig.json src/database/seeds/demo.seed.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",
