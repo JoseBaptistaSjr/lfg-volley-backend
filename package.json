@@ -86,7 +86,12 @@
       "^.+\\.(t|j)s$": "ts-jest"
     },
     "collectCoverageFrom": [
-      "**/*.(t|j)s"
+      "**/*.(t|j)s",
+      "!main.ts",
+      "!**/*.module.ts",
+      "!database/migrations/**",
+      "!database/seeds/**",
+      "!config/typeorm-cli.config.ts"
     ],
     "coverageDirectory": "../coverage",
     "testEnvironment": "node"
