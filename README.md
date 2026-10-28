@@ -196,20 +196,53 @@ Output gerado em `dist/`.
 
 ---
 
+## Documentação da API
+
+Com o servidor rodando, a documentação OpenAPI (Swagger) fica em `http://localhost:3000/docs` e o JSON da especificação em `/docs-json`. Para ocultar, use `SWAGGER_ENABLED=false`.
+
+---
+
 ## Testes
 
 ```bash
-# Unitários
+# Unitários (com cobertura)
 npm test
-
-# Com cobertura
 npm run test:cov
 
-# Watch mode
-npm run test:watch
+# E2E: API real + PostgreSQL/PostGIS descartável em Docker (porta 5440)
+npm run test:e2e:db       # sobe o banco de teste (dados em memória)
+npm run test:e2e
+npm run test:e2e:db:down
 ```
 
-Os testes ficam ao lado dos arquivos que testam (`*.service.spec.ts`). Logs de erro durante a execução são esperados — fazem parte dos mocks de caminhos de falha dos serviços de notificação e alertas.
+- **Unitários** ficam ao lado dos arquivos testados (`*.spec.ts`). Logs de erro durante a execução são esperados: fazem parte dos mocks de caminhos de falha.
+- **E2E** (`test/`) aplicam todas as migrations num banco limpo e exercitam os fluxos completos: busca geoespacial, entrada concorrente com lock pessimista, waitlist, quórum, no-show, ciclo de vida das partidas e avaliações. Apenas o Supabase Auth é substituído por um guard de teste. Por segurança, os E2E se recusam a rodar contra bancos cujo nome não termine com `_e2e`.
+
+O CI (`.github/workflows/ci.yml`) roda lint, typecheck, testes unitários, E2E e o build da imagem Docker a cada push e pull request.
+
+---
+
+## Dados de demonstração
+
+```bash
+npm run seed:demo
+# Opcional: inscreve seu usuário real (id do Supabase, após o primeiro login)
+SEED_USER_ID=<uuid> npm run seed:demo
+```
+
+Cria 16 jogadores e 6 partidas em São Paulo cobrindo todos os estados (aberta, confirmada, lotada com waitlist, encerrada com avaliações e cancelada). É idempotente e fica bloqueado com `NODE_ENV=production`.
+
+---
+
+## Docker
+
+```bash
+docker build -t falta1-api .
+docker run --rm --env-file .env falta1-api npm run migration:run:prod   # migrations
+docker run -p 3000:3000 --env-file .env falta1-api
+```
+
+Imagem multi-stage, apenas dependências de produção, executada sem root e com healthcheck em `/api/v1/health`.
 
 ---
 
@@ -258,8 +291,11 @@ src/
     ├── ratings/
     └── users/
 
+test/                      # Testes E2E e utilitários (app de teste, fixtures)
+
 docs/
-└── supabase-security-hardening.md
+├── supabase-security-hardening.md
+└── technical-decisions.md
 ```
 
 ---
