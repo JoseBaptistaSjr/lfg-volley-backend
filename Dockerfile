@@ -19,6 +19,6 @@ COPY --from=build --chown=node:node /app/dist ./dist
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD wget -qO- "http://localhost:${APP_PORT:-3000}/api/v1/health" || exit 1
+  CMD wget -qO- "http://localhost:${PORT:-${APP_PORT:-3000}}/api/v1/health" || exit 1
 # Migrations: docker run --rm <imagem> npm run migration:run:prod
 CMD ["node", "dist/main"]

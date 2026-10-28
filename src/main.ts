@@ -10,7 +10,8 @@ async function bootstrap() {
 
   configureApp(app);
 
-  const port = process.env.APP_PORT ?? 3000;
+  // PORT é injetado por plataformas como o Render; APP_PORT é o padrão local
+  const port = process.env.PORT ?? process.env.APP_PORT ?? 3000;
   await app.listen(port);
   logger.log(`Servidor rodando em http://localhost:${port}/api/v1`);
   logger.log(`Health check: http://localhost:${port}/api/v1/health`);
