@@ -21,7 +21,11 @@
     "typeorm": "typeorm-ts-node-commonjs",
     "typeorm:run": "npm run typeorm -- migration:run -d src/config/typeorm-cli.config.ts",
     "typeorm:revert": "npm run typeorm -- migration:revert -d src/config/typeorm-cli.config.ts",
-    "typeorm:generate": "npm run typeorm -- migration:generate -d src/config/typeorm-cli.config.ts"
+    "typeorm:generate": "npm run typeorm -- migration:generate -d src/config/typeorm-cli.config.ts",
+    "test:e2e:db": "docker compose -f docker-compose.e2e.yml up -d --wait",
+    "test:e2e:db:down": "docker compose -f docker-compose.e2e.yml down",
+    "typecheck": "tsc --noEmit",
+    "lint:check": "eslint \"{src,test}/**/*.ts\""
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",

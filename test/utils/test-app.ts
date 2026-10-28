@@ -88,6 +88,10 @@ export async function createUser(
 ): Promise<{ id: string; auth: string }> {
   const id = randomUUID();
   const auth = `Bearer ${id}`;
-  await ctx.http().get('/api/v1/users/me').set('Authorization', auth).expect(200);
+  await ctx
+    .http()
+    .get('/api/v1/users/me')
+    .set('Authorization', auth)
+    .expect(200);
   return { id, auth };
 }
