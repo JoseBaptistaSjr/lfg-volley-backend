@@ -1,305 +1,217 @@
-# Falta 1 / LFG Volley — Backend
+# Falta 1 — API
 
-API REST para organizar, encontrar e completar partidas de vôlei.
+[![CI](https://github.com/JoseBaptistaSjr/lfg-volley-backend/actions/workflows/ci.yml/badge.svg)](https://github.com/JoseBaptistaSjr/lfg-volley-backend/actions/workflows/ci.yml)
+![Node](https://img.shields.io/badge/node-20-339933?logo=node.js&logoColor=white)
+![NestJS](https://img.shields.io/badge/NestJS-11-E0234E?logo=nestjs&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17%20%2B%20PostGIS-4169E1?logo=postgresql&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+🇧🇷 [Leia em português](README.pt-BR.md)
+
+REST API behind **Falta 1** ("one player short" in Brazilian slang), a mobile app that helps amateur volleyball players find nearby pickup games, fill empty spots and rate each other after playing.
+
+**Find → Join → Play → Rate → Repeat.**
+
+> 📱 Mobile app: [lfg-volley-mobile](https://github.com/JoseBaptistaSjr/lfg-volley-mobile)
 
 ---
 
-## Sobre o projeto
+## Highlights
 
-O **Falta 1** (também chamado LFG Volley — *Looking For Game*) é um aplicativo mobile para matchmaking de vôlei de praia e areia amador. O objetivo é conectar jogadores a partidas próximas com facilidade.
+- **Race-free spot allocation.** Joining a match takes a pessimistic row lock on the match, so concurrent requests can never overbook it. An E2E test fires 10 simultaneous joins at a 5-spot match against a real PostgreSQL and asserts exactly 5 confirmations and a waitlist ordered 1–5.
+- **Geospatial search with PostGIS.** Nearby matches are found with `ST_DWithin` over `geography`, with radius, skill-level and status filters plus pagination.
+- **Automatic waitlist and quorum.** When a confirmed player leaves or is removed, the first in line is promoted and the match moves between `OPEN` and `CONFIRMED` as the minimum is reached or lost. All of this happens in a single transaction, and notifications go out only after commit.
+- **Time-driven lifecycle.** A scheduled job cancels matches that miss their confirmation deadline and closes matches that have taken place. It re-checks each match under the same lock used by joins.
+- **Social reputation instead of punishment.** Leaving after the cancellation deadline counts as a no-show. Three or more no-shows earn a public badge. Post-match ratings (skill relative to the declared level, plus conduct) are blind and open for 24h.
+- **Privacy by default.** The Pix payment key and the WhatsApp group link are only returned to the organizer and confirmed players, and the organizer's e-mail is never exposed.
+- **Push notifications** through the Expo Push API, in batches of 100. Device tokens reported as `DeviceNotRegistered` are deactivated automatically.
 
-Ciclo central: **Encontrar → Entrar → Jogar → Avaliar → Repetir.**
+## Quality
 
-Este repositório contém o backend: uma API REST construída com NestJS que expõe todos os endpoints consumidos pelo app mobile.
-
----
-
-## Stack
-
-| Camada | Tecnologia |
+| | |
 |---|---|
-| Framework | NestJS 11 + TypeScript |
-| ORM | TypeORM 0.3 |
-| Banco de dados | PostgreSQL + PostGIS |
-| Autenticação | Supabase Auth (JWT) |
-| Notificações push | Expo Notifications API |
-| Testes | Jest + ts-jest |
-| Deploy | Render.com |
-| Banco gerenciado | Supabase (PostgreSQL 17) |
+| **Tests** | 157 unit tests (services at 88–100% statement coverage) + 37 E2E tests on real PostgreSQL/PostGIS |
+| **CI** | GitHub Actions: lint, typecheck, unit tests with coverage, E2E, Docker build |
+| **API docs** | OpenAPI/Swagger at `/docs`, documenting the actual `{ data, meta }` response envelope |
+| **Security** | Global auth guard (explicit `@Public()` opt-out), Helmet, rate limiting behind proxies, whitelist validation, no stack traces in responses, Supabase RLS with revoked grants |
+| **Delivery** | Multi-stage Docker image (non-root, healthcheck) and Render Blueprint |
 
 ---
 
-## Arquitetura
+## Architecture
 
-```
-App Mobile (Expo)
-  │
-  ├── supabase.auth.*  →  Supabase Auth      (login, token JWT)
-  │
-  └── axios + JWT      →  API NestJS          (este repositório)
-                              │
-                              ├── SupabaseAuthGuard  (valida JWT em cada request)
-                              │
-                              └── TypeORM (postgres)  →  PostgreSQL + PostGIS
-```
+```mermaid
+flowchart LR
+    App["📱 Mobile app<br/>Expo / React Native"]
+    Auth["Supabase Auth"]
+    API["NestJS API<br/>(Render)"]
+    DB[("PostgreSQL 17 + PostGIS<br/>(Supabase)")]
+    Push["Expo Push API"]
+    Job(["Lifecycle job<br/>every 5 min"])
 
-O mobile **nunca acessa o banco diretamente**. Todo acesso a dados passa pela API NestJS, que valida o token Supabase e opera o banco via TypeORM como o role `postgres`.
-
----
-
-## Funcionalidades implementadas
-
-### Usuários
-- `GET /api/v1/users/me` — cria o perfil no primeiro acesso (upsert), retorna o perfil nos demais
-- `PATCH /api/v1/users/me` — atualização de perfil
-- `GET /api/v1/users/:userId/stats` — estatísticas de skill, conduta e no-shows
-
-### Partidas
-- `POST /api/v1/matches` — cria partida com validações de modalidade, quórum e datas
-- `GET /api/v1/matches` — busca por localização via PostGIS (`ST_DWithin`) com filtros de nível e status
-- `GET /api/v1/matches/organized` — partidas organizadas pelo usuário autenticado (paginado)
-- `GET /api/v1/matches/participating` — partidas em que o usuário é jogador ativo (paginado)
-- `GET /api/v1/matches/:id` — detalhes; `pix_key` e `whatsapp_group_url` visíveis apenas para confirmados
-- `PATCH /api/v1/matches/:id` — atualização (somente organizador, somente status OPEN)
-- `DELETE /api/v1/matches/:id` — cancelamento semântico (muda status para CANCELLED, não apaga o registro)
-
-### Jogadores da partida
-- `POST /api/v1/matches/:matchId/players` — entrar na partida (lock pessimista, waitlist automática)
-- `DELETE /api/v1/matches/:matchId/players` — sair da partida (contabiliza no-show fora do prazo, promove waitlist)
-- `GET /api/v1/matches/:matchId/players` — lista de jogadores com status e posição
-- `PATCH /api/v1/matches/:matchId/players/:userId/payment` — toggle PENDING ↔ PAID (organizador)
-- `DELETE /api/v1/matches/:matchId/players/:userId` — remover jogador (organizador, promove waitlist)
-- `PATCH /api/v1/matches/:matchId/players/:userId/promote` — promover da waitlist manualmente (organizador)
-
-### Avaliações
-- `POST /api/v1/matches/:matchId/ratings` — avaliar jogador (8 validações de permissão e prazo, proteção contra race condition)
-- `GET /api/v1/matches/:matchId/ratings` — avaliações dadas pelo usuário autenticado naquela partida (cegas)
-
-### Notificações push
-- `POST /api/v1/notifications/token` — registrar dispositivo (upsert por device_id)
-- `DELETE /api/v1/notifications/token/:deviceId` — desativar token ao fazer logout
-
-### Alertas de localização
-- `POST /api/v1/alerts` — criar alerta de partidas próximas (limite de 5 por usuário)
-- `GET /api/v1/alerts` — listar alertas do usuário
-- `PATCH /api/v1/alerts/:id` — atualizar alerta
-- `DELETE /api/v1/alerts/:id` — remover alerta
-
-### Health check
-- `GET /api/v1/health` — endpoint público para monitoramento
-
----
-
-## Segurança
-
-- **Autenticação global:** `SupabaseAuthGuard` aplicado em todos os endpoints; use `@Public()` para exceções explícitas
-- **Rate limiting:** 60 requisições por minuto por IP via `ThrottlerModule`
-- **Headers HTTP:** `helmet` configurado no bootstrap
-- **CORS:** aberto em desenvolvimento; restrito por `ALLOWED_ORIGINS` em produção
-- **Validação de DTOs:** `ValidationPipe` global com `whitelist` e `forbidNonWhitelisted`
-- **RLS habilitado:** todas as tabelas do app têm Row Level Security ligado no banco
-- **Grants removidos:** `anon` e `authenticated` não têm acesso direto às tabelas do app
-- **Alertas residuais do PostGIS:** objetos gerenciados pelo `supabase_admin` — detalhes em [`docs/supabase-security-hardening.md`](docs/supabase-security-hardening.md)
-
----
-
-## Requisitos
-
-- Node.js >= 20
-- npm >= 10
-- Projeto no [Supabase](https://supabase.com) com extensão PostGIS habilitada
-- (Opcional) PostgreSQL local com PostGIS para desenvolvimento sem Supabase
-
----
-
-## Variáveis de ambiente
-
-Copie `.env.example` para `.env` e preencha os valores:
-
-```bash
-cp .env.example .env
+    App -- "sign in (e-mail OTP + password)" --> Auth
+    App -- "REST + JWT" --> API
+    API -- "validate token" --> Auth
+    API -- "TypeORM" --> DB
+    Job -. "expire / close matches" .-> DB
+    API -- "batched push" --> Push
+    Push -. "notification" .-> App
 ```
 
-| Variável | Descrição |
+The app never touches the database directly. Every request goes through the API, which validates the Supabase JWT and runs this pipeline:
+
+`ThrottlerGuard` → `SupabaseAuthGuard` → `ValidationPipe` (whitelist) → controller → service → `TransformResponseInterceptor` (`{ data, meta }`) / `GlobalExceptionFilter`
+
+### Match lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> OPEN: organizer creates
+    OPEN --> CONFIRMED: minimum players reached
+    CONFIRMED --> OPEN: player leaves / is removed below the minimum
+    OPEN --> CANCELLED: organizer cancels, or confirmation deadline passes (job)
+    CONFIRMED --> CANCELLED: organizer cancels
+    CONFIRMED --> CLOSED: scheduled time passes (job)
+    CLOSED --> [*]: 24h rating window
+```
+
+### Data model
+
+```mermaid
+erDiagram
+    USERS ||--o{ MATCHES : organizes
+    USERS ||--o{ MATCH_PLAYERS : joins
+    MATCHES ||--o{ MATCH_PLAYERS : has
+    MATCHES ||--o{ RATINGS : receives
+    USERS ||--o{ RATINGS : "rates / is rated"
+    USERS ||--o{ ALERTS : creates
+    USERS ||--o{ PUSH_TOKENS : owns
+
+    USERS {
+        uuid id PK "same id as Supabase Auth"
+        string name
+        enum self_level
+        string positions "array"
+        int no_show_count
+    }
+    MATCHES {
+        uuid id PK
+        enum modality "2x2, 3x3, 4x4, 6x6"
+        decimal latitude
+        decimal longitude
+        timestamptz scheduled_at
+        timestamptz confirmation_deadline
+        int min_players
+        int max_players
+        enum status
+    }
+    MATCH_PLAYERS {
+        uuid id PK
+        enum status "CONFIRMED, WAITLIST, CANCELLED, REMOVED"
+        enum payment_status
+        int position "waitlist order"
+    }
+    RATINGS {
+        uuid id PK
+        enum skill_vote "BELOW, BALANCED, ABOVE"
+        enum conduct_vote "UP, DOWN"
+    }
+    ALERTS {
+        uuid id PK
+        decimal latitude
+        decimal longitude
+        int radius_km
+    }
+```
+
+---
+
+## API overview
+
+All routes live under `/api/v1` and, except `/health`, require `Authorization: Bearer <Supabase access token>`. The full reference is at **`/docs`**.
+
+| Area | Endpoints |
 |---|---|
-| `DATABASE_URL` | String de conexão PostgreSQL (`postgresql://user:pass@host:5432/db`) |
-| `SUPABASE_URL` | URL do projeto Supabase (`https://xxx.supabase.co`) |
-| `SUPABASE_ANON_KEY` | Chave anon do Supabase (usada para validar tokens JWT) |
-| `NODE_ENV` | `development` ou `production` |
-| `APP_PORT` | Porta da API (padrão: `3000`) |
-| `API_PREFIX` | Prefixo dos endpoints (padrão: `api/v1`) |
-| `ALLOWED_ORIGINS` | Origens permitidas no CORS em produção, separadas por vírgula |
-| `EXPO_ACCESS_TOKEN` | Token da Expo Push API para notificações push |
+| Users | `GET /users/me` (created on first access) · `PATCH /users/me` · `GET /users/:id/stats` |
+| Matches | `POST /matches` · `GET /matches?latitude&longitude&radius_km&level` · `GET /matches/organized` · `GET /matches/participating` · `GET/PATCH/DELETE /matches/:id` |
+| Players | `POST/DELETE /matches/:id/players` (join/leave) · `GET /matches/:id/players` · organizer: `PATCH …/:userId/payment`, `DELETE …/:userId`, `PATCH …/:userId/promote` |
+| Ratings | `POST /matches/:id/ratings` · `GET /matches/:id/ratings` (only the ones you gave) |
+| Alerts | `POST/GET /alerts` · `PATCH/DELETE /alerts/:id` ("notify me about matches near here") |
+| Push | `POST /notifications/token` · `DELETE /notifications/token/:deviceId` |
 
 ---
 
-## Setup local com Docker
+## Getting started
 
-O Docker Compose sobe um PostgreSQL 17 + PostGIS 3.5 local — mesma versão do Supabase de produção.
-
-```bash
-# Subir o banco local
-docker compose up -d
-
-# Copiar variáveis de ambiente para desenvolvimento local
-cp .env.local.example .env
-# Preencha SUPABASE_URL e SUPABASE_ANON_KEY com os valores do seu projeto Supabase
-
-# Instalar dependências
-npm install
-
-# Aplicar migrations no banco local
-npm run typeorm:run
-
-# Iniciar o servidor
-npm run start:dev
-```
-
-```bash
-# Parar o container (mantém os dados)
-docker compose down
-
-# Parar e apagar o banco local completamente
-docker compose down -v
-```
-
-> **Atenção:** `docker compose down -v` apaga o volume com todos os dados locais. Use apenas quando quiser resetar o ambiente.
-
----
-
-## Instalação
+**Requirements:** Node 20, Docker, and a Supabase project (only Auth is needed for local development).
 
 ```bash
 npm install
-```
-
----
-
-## Desenvolvimento
-
-```bash
+cp .env.local.example .env          # fill in SUPABASE_URL and SUPABASE_ANON_KEY
+docker compose up -d                # PostgreSQL 17 + PostGIS on :5432
+npm run typeorm:run                 # apply migrations
+npm run seed:demo                   # optional: demo players and matches in São Paulo
 npm run start:dev
 ```
 
-API disponível em `http://localhost:3000/api/v1`.
-Health check: `http://localhost:3000/api/v1/health`.
+- API: http://localhost:3000/api/v1
+- Docs: http://localhost:3000/docs
 
----
-
-## Build
+## Tests
 
 ```bash
-npm run build
-```
+npm test                  # unit tests
+npm run test:cov          # with coverage
 
-Output gerado em `dist/`.
-
----
-
-## Documentação da API
-
-Com o servidor rodando, a documentação OpenAPI (Swagger) fica em `http://localhost:3000/docs` e o JSON da especificação em `/docs-json`. Para ocultar, use `SWAGGER_ENABLED=false`.
-
----
-
-## Testes
-
-```bash
-# Unitários (com cobertura)
-npm test
-npm run test:cov
-
-# E2E: API real + PostgreSQL/PostGIS descartável em Docker (porta 5440)
-npm run test:e2e:db       # sobe o banco de teste (dados em memória)
-npm run test:e2e
+npm run test:e2e:db       # throwaway PostgreSQL/PostGIS on :5440 (in-memory)
+npm run test:e2e          # full API against the real database
 npm run test:e2e:db:down
 ```
 
-- **Unitários** ficam ao lado dos arquivos testados (`*.spec.ts`). Logs de erro durante a execução são esperados: fazem parte dos mocks de caminhos de falha.
-- **E2E** (`test/`) aplicam todas as migrations num banco limpo e exercitam os fluxos completos: busca geoespacial, entrada concorrente com lock pessimista, waitlist, quórum, no-show, ciclo de vida das partidas e avaliações. Apenas o Supabase Auth é substituído por um guard de teste. Por segurança, os E2E se recusam a rodar contra bancos cujo nome não termine com `_e2e`.
+The E2E suite applies every migration to a clean database. It then exercises geospatial search, concurrent joins, the waitlist, quorum changes, no-shows, the lifecycle job and ratings end to end. Only Supabase Auth is replaced, by a test guard. As a safety net, the suite refuses to run against any database whose name doesn't end in `_e2e`.
 
-O CI (`.github/workflows/ci.yml`) roda lint, typecheck, testes unitários, E2E e o build da imagem Docker a cada push e pull request.
+## Deployment
 
----
-
-## Dados de demonstração
-
-```bash
-npm run seed:demo
-# Opcional: inscreve seu usuário real (id do Supabase, após o primeiro login)
-SEED_USER_ID=<uuid> npm run seed:demo
-```
-
-Cria 16 jogadores e 6 partidas em São Paulo cobrindo todos os estados (aberta, confirmada, lotada com waitlist, encerrada com avaliações e cancelada). É idempotente e fica bloqueado com `NODE_ENV=production`.
+The API ships as a Docker image to **Render** through the [`render.yaml`](render.yaml) Blueprint. Migrations are applied manually before each deploy. The step-by-step guide (in Portuguese) is in [`docs/deploy.md`](docs/deploy.md).
 
 ---
 
-## Docker
-
-```bash
-docker build -t falta1-api .
-docker run --rm --env-file .env falta1-api npm run migration:run:prod   # migrations
-docker run -p 3000:3000 --env-file .env falta1-api
-```
-
-Imagem multi-stage, apenas dependências de produção, executada sem root e com healthcheck em `/api/v1/health`.
-
----
-
-## Migrations
-
-Gerenciadas pelo TypeORM CLI. **`synchronize` permanece desabilitado** — o banco nunca é alterado automaticamente pelo ORM.
-
-```bash
-# Gerar migration a partir das mudanças nas entidades
-npm run typeorm:generate -- src/database/migrations/NomeDaMigration
-
-# Aplicar migrations pendentes
-npm run typeorm:run
-
-# Reverter a última migration aplicada
-npm run typeorm:revert
-```
-
-> **Atenção:** sempre valide em desenvolvimento ou staging antes de rodar `typeorm:run` em produção. Faça backup local antes de qualquer migration em produção.
-
----
-
-## Estrutura de pastas
+## Project structure
 
 ```
 src/
-├── common/
-│   ├── decorators/        # @CurrentUser, @Public
-│   ├── filters/           # GlobalExceptionFilter
-│   ├── guards/            # SupabaseAuthGuard
-│   ├── interceptors/      # TransformResponseInterceptor
-│   └── types/
-│       └── enums/         # MatchStatus, Modality, PaymentStatus, etc.
-├── config/
-│   ├── database.config.ts
-│   ├── supabase.config.ts
-│   └── typeorm-cli.config.ts
+├── common/          # auth guard, decorators, exception filter, response interceptor, enums
+├── config/          # database, Supabase, Swagger, TypeORM CLI
 ├── database/
-│   ├── entities/          # User, Match, MatchPlayer, Rating, PushToken, Alert
-│   └── migrations/        # Histórico completo de migrations
-└── modules/
-    ├── alerts/
-    ├── match-players/
-    ├── matches/
-    ├── notifications/
-    ├── ratings/
-    └── users/
-
-test/                      # Testes E2E e utilitários (app de teste, fixtures)
-
-docs/
-├── supabase-security-hardening.md
-└── technical-decisions.md
+│   ├── entities/    # User, Match, MatchPlayer, Rating, Alert, PushToken
+│   ├── migrations/  # full migration history (never synchronize)
+│   └── seeds/       # idempotent demo seed
+└── modules/         # users, matches (+ lifecycle job), match-players, ratings, alerts, notifications
+test/                # E2E suites and helpers
+docs/                # technical decisions, deployment, Supabase hardening
 ```
 
----
+## Engineering decisions
 
-## Documentação adicional
+Every architectural and product decision is recorded with the alternatives considered and the reasoning behind it, in [`docs/technical-decisions.md`](docs/technical-decisions.md) (Portuguese). Some examples:
 
-- [Supabase Security Hardening](docs/supabase-security-hardening.md) — processo completo de hardening, migrations de segurança aplicadas, alertas residuais e próximos caminhos
+- Supabase Auth instead of rolling our own, and validating tokens through the SDK so asymmetric signing keys work.
+- PostGIS radius queries over plain `DECIMAL` columns instead of in-app Haversine.
+- Manual Pix payments with an organizer checklist instead of a payment gateway in v1.
+- Social, non-punitive no-show handling.
+- A scheduled job for time-based state changes.
+
+The database hardening done for Supabase's security advisor (RLS, revoked grants, PostGIS residue) is documented in [`docs/supabase-security-hardening.md`](docs/supabase-security-hardening.md).
+
+## AI-assisted, spec-driven workflow
+
+This project was built with [Claude Code](https://claude.com/claude-code), working from a written spec and under human direction:
+
+- **[`CLAUDE.md`](CLAUDE.md)** is the operational spec. It holds the conventions, the full database schema, the API contract, a roadmap with acceptance criteria per stage, and explicit guardrails: never run migrations, never use `synchronize`, never return raw entities, no `any`.
+- **Decisions come first.** Architecture and product trade-offs are settled and logged in `docs/technical-decisions.md` before any implementation starts.
+- **One stage per branch.** Each roadmap stage gets its own branch and pull request. A human reviews and merges, and runs migrations against real databases.
+- The structured prompts used for each mobile stage are kept in the mobile repo's [`PROMPTS.md`](https://github.com/JoseBaptistaSjr/lfg-volley-mobile/blob/main/PROMPTS.md).
+
+## License
+
+[MIT](LICENSE) © José Baptista
