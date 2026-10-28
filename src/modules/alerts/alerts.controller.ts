@@ -1,3 +1,5 @@
+import { ApiTags } from '@nestjs/swagger';
+import { ApiEndpoint } from '../../common/decorators/api-endpoint.decorator';
 import {
   Body,
   Controller,
@@ -17,10 +19,18 @@ import { CreateAlertDto } from './dto/create-alert.dto';
 import { UpdateAlertDto } from './dto/update-alert.dto';
 import { AlertResponseDto } from './dto/alert-response.dto';
 
+@ApiTags('Alertas')
 @Controller('alerts')
 export class AlertsController {
   constructor(private readonly alertsService: AlertsService) {}
 
+  @ApiEndpoint({
+    summary: 'Cria um alerta "Me Avise"',
+    description:
+      'Recebe push quando uma partida for criada dentro do raio. Limite de 5 alertas por usuário.',
+    type: AlertResponseDto,
+    status: 201,
+  })
   @Post()
   async create(
     @CurrentUser() user: IAuthUser,
@@ -29,6 +39,11 @@ export class AlertsController {
     return this.alertsService.create(user.id, dto);
   }
 
+  @ApiEndpoint({
+    summary: 'Lista os alertas do usuário',
+    type: AlertResponseDto,
+    isArray: true,
+  })
   @Get()
   async findByUser(
     @CurrentUser() user: IAuthUser,
@@ -36,6 +51,11 @@ export class AlertsController {
     return this.alertsService.findByUser(user.id);
   }
 
+  @ApiEndpoint({
+    summary: 'Atualiza um alerta',
+    description: 'Envie active: false para desativar.',
+    type: AlertResponseDto,
+  })
   @Patch(':id')
   async update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -46,6 +66,7 @@ export class AlertsController {
   }
 
   // Hard delete — retorna 204 No Content
+  @ApiEndpoint({ summary: 'Remove um alerta', status: 204 })
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   async delete(

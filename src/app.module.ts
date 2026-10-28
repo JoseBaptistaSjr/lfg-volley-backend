@@ -35,11 +35,12 @@ import { AppService } from './app.service';
         configService.getOrThrow<TypeOrmModuleOptions>('database'),
     }),
 
-    // Rate limiting global: 60 requisições por minuto por IP
+    // Rate limiting global: 60 requisições por minuto por IP.
+    // THROTTLE_LIMIT permite elevar o limite nos testes E2E.
     ThrottlerModule.forRoot([
       {
         ttl: 60000,
-        limit: 60,
+        limit: Number(process.env.THROTTLE_LIMIT ?? 60),
       },
     ]),
     // Jobs agendados (ciclo de vida das partidas: expirar e encerrar)
@@ -64,10 +65,13 @@ import { AppService } from './app.service';
       provide: APP_GUARD,
       useClass: ThrottlerGuard,
     },
-    // SupabaseAuthGuard como segundo APP_GUARD — executa após ThrottlerGuard
+    // SupabaseAuthGuard como segundo APP_GUARD — executa após ThrottlerGuard.
+    // useExisting (em vez de useClass) permite substituir o guard nos testes
+    // E2E com overrideProvider(SupabaseAuthGuard).
+    SupabaseAuthGuard,
     {
       provide: APP_GUARD,
-      useClass: SupabaseAuthGuard,
+      useExisting: SupabaseAuthGuard,
     },
     // TransformResponseInterceptor wrapa todas as respostas de sucesso em { data: ... }
     {
