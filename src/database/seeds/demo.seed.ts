@@ -11,18 +11,17 @@ import {
   Modality,
   PaymentStatus,
 } from '../../common/types/enums/match.enums';
-import {
-  PlayerLevel,
-  PlayerPosition,
-} from '../../common/types/enums/user.enums';
+import { PlayerLevel } from '../../common/types/enums/user.enums';
 import { ConductVote, SkillVote } from '../../common/types/enums/rating.enums';
+import { DEMO_USERS } from './demo-users';
 
 // Seed de demonstração: jogadores e partidas em São Paulo cobrindo todos os
 // estados do produto (aberta, confirmada, lotada com waitlist, encerrada com
 // avaliações e cancelada). Datas relativas a "agora" — rodar de novo atualiza.
 //
 // Idempotente: IDs fixos; dados de demo anteriores são apagados antes.
-// Usuários de demo não têm conta no Supabase Auth (não fazem login).
+// Usuários de demo não têm conta no Supabase Auth: só fazem login em
+// AUTH_MODE=demo. Tudo que eles criaram ao usar a demo é apagado junto.
 // SEED_USER_ID (opcional): id do seu usuário real (após o primeiro login),
 // que é inscrito em algumas partidas para popular "Minhas partidas".
 //
@@ -32,38 +31,10 @@ const logger = new Logger('DemoSeed');
 const HOUR = 60 * 60 * 1000;
 const at = (hoursFromNow: number) => new Date(Date.now() + hoursFromNow * HOUR);
 
-const userId = (n: number) =>
-  `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const matchId = (n: number) =>
   `00000000-0000-4000-9000-${String(n).padStart(12, '0')}`;
 
-const NAMES = [
-  'Ana Souza',
-  'Bruno Lima',
-  'Carla Mendes',
-  'Diego Rocha',
-  'Elisa Prado',
-  'Felipe Costa',
-  'Gabi Nunes',
-  'Henrique Alves',
-  'Isabela Ramos',
-  'João Pedro',
-  'Karina Duarte',
-  'Lucas Martins',
-  'Marina Teles',
-  'Nicolas Freitas',
-  'Olívia Campos',
-  'Paulo Viana',
-];
-const LEVELS = [
-  PlayerLevel.BEGINNER,
-  PlayerLevel.INTERMEDIATE,
-  PlayerLevel.INTERMEDIATE,
-  PlayerLevel.ADVANCED,
-];
-const POSITIONS = Object.values(PlayerPosition);
-
-const DEMO_USER_IDS = NAMES.map((_, i) => userId(i + 1));
+const DEMO_USER_IDS = DEMO_USERS.map((u) => u.id);
 
 interface MatchSeed {
   n: number;
@@ -175,10 +146,26 @@ const MATCHES: MatchSeed[] = [
   },
 ];
 
+// Remove os dados de demo, inclusive o que foi criado usando a demo:
+// partidas organizadas por jogadores de demo e suas participações.
+// alerts e push_tokens saem junto com o usuário (ON DELETE CASCADE).
 async function clearDemoData(manager: EntityManager): Promise<void> {
-  const matchIds = MATCHES.map((m) => matchId(m.n));
-  await manager.delete(Rating, { match: { id: In(matchIds) } });
-  await manager.delete(MatchPlayer, { match: { id: In(matchIds) } });
+  const seeded = MATCHES.map((m) => matchId(m.n));
+  const rows = await manager.query<Array<{ id: string }>>(
+    'SELECT id FROM matches WHERE id = ANY($1) OR organizer_id = ANY($2)',
+    [seeded, DEMO_USER_IDS],
+  );
+  const matchIds = rows.map((r) => r.id);
+
+  await manager.query(
+    `DELETE FROM ratings
+     WHERE match_id = ANY($1) OR rater_id = ANY($2) OR rated_id = ANY($2)`,
+    [matchIds, DEMO_USER_IDS],
+  );
+  await manager.query(
+    'DELETE FROM match_players WHERE match_id = ANY($1) OR user_id = ANY($2)',
+    [matchIds, DEMO_USER_IDS],
+  );
   await manager.delete(Match, { id: In(matchIds) });
   await manager.delete(User, { id: In(DEMO_USER_IDS) });
 }
@@ -186,14 +173,9 @@ async function clearDemoData(manager: EntityManager): Promise<void> {
 async function seedUsers(manager: EntityManager): Promise<void> {
   await manager.insert(
     User,
-    NAMES.map((name, i) => ({
-      id: DEMO_USER_IDS[i],
-      email: `demo${i + 1}@falta1.dev`,
-      name,
-      avatar_url: `https://i.pravatar.cc/150?u=falta1-${i + 1}`,
+    DEMO_USERS.map((user, i) => ({
+      ...user,
       city: 'São Paulo',
-      self_level: LEVELS[i % LEVELS.length],
-      positions: [POSITIONS[i % POSITIONS.length]],
       // Alguns jogadores com histórico de furos → badge "Costuma cancelar"
       no_show_count: i === 5 ? 3 : i % 4 === 0 ? 1 : 0,
     })),
@@ -318,7 +300,7 @@ export async function runDemoSeed(ds: DataSource): Promise<void> {
   });
 
   logger.log(
-    `Seed de demo aplicado: ${NAMES.length} jogadores, ${MATCHES.length} partidas` +
+    `Seed de demo aplicado: ${DEMO_USERS.length} jogadores, ${MATCHES.length} partidas` +
       (realUserId ? ` (usuário ${realUserId} inscrito)` : ''),
   );
 }

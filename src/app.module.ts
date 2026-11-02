@@ -14,6 +14,9 @@ import { RatingsModule } from './modules/ratings/ratings.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { AlertsModule } from './modules/alerts/alerts.module';
 import { SupabaseAuthGuard } from './common/guards/supabase-auth.guard';
+import { DemoAuthGuard } from './common/guards/demo-auth.guard';
+import { DemoModule } from './modules/demo/demo.module';
+import { isDemoAuth } from './config/auth-mode';
 import { TransformResponseInterceptor } from './common/interceptors/transform-response.interceptor';
 import { GlobalExceptionFilter } from './common/filters/http-exception.filter';
 import { AppController } from './app.controller';
@@ -51,6 +54,8 @@ import { AppService } from './app.service';
     RatingsModule,
     NotificationsModule,
     AlertsModule,
+    // Avaliado depois do ConfigModule.forRoot(), que já carregou o .env
+    ...(isDemoAuth() ? [DemoModule] : []),
   ],
   controllers: [AppController],
   providers: [
@@ -65,13 +70,16 @@ import { AppService } from './app.service';
       provide: APP_GUARD,
       useClass: ThrottlerGuard,
     },
-    // SupabaseAuthGuard como segundo APP_GUARD — executa após ThrottlerGuard.
-    // useExisting (em vez de useClass) permite substituir o guard nos testes
-    // E2E com overrideProvider(SupabaseAuthGuard).
+    // Guard de autenticação como segundo APP_GUARD — executa após ThrottlerGuard.
+    // useFactory seleciona o guard do modo atual e permite substituí-lo nos
+    // testes E2E com overrideProvider(SupabaseAuthGuard).
     SupabaseAuthGuard,
+    DemoAuthGuard,
     {
       provide: APP_GUARD,
-      useExisting: SupabaseAuthGuard,
+      inject: [SupabaseAuthGuard, DemoAuthGuard],
+      useFactory: (supabase: SupabaseAuthGuard, demo: DemoAuthGuard) =>
+        isDemoAuth() ? demo : supabase,
     },
     // TransformResponseInterceptor wrapa todas as respostas de sucesso em { data: ... }
     {

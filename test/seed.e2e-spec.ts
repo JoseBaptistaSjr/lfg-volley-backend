@@ -1,4 +1,6 @@
 import { runDemoSeed } from '../src/database/seeds/demo.seed';
+import { DEMO_USERS } from '../src/database/seeds/demo-users';
+import { matchPayload } from './utils/fixtures';
 import { createTestApp, resetDatabase, TestContext } from './utils/test-app';
 
 describe('Seed de demo (e2e)', () => {
@@ -44,5 +46,30 @@ describe('Seed de demo (e2e)', () => {
       // Waitlist só existe quando a partida está lotada
       if (m.waitlist > 0) expect(m.confirmed).toBe(m.max_players);
     }
+  });
+
+  it('roda de novo depois da demo ser usada, limpando o que foi criado', async () => {
+    await runDemoSeed(ctx.dataSource);
+    const [organizer, player] = DEMO_USERS;
+
+    // Partida criada e inscrição feita durante o uso da demo
+    const match = await ctx
+      .http()
+      .post('/api/v1/matches')
+      .set('Authorization', `Bearer ${organizer.id}`)
+      .send(matchPayload())
+      .expect(201);
+    await ctx
+      .http()
+      .post(`/api/v1/matches/${match.body.data.id}/players`)
+      .set('Authorization', `Bearer ${player.id}`)
+      .expect(201);
+
+    await runDemoSeed(ctx.dataSource);
+
+    const [{ count }] = await ctx.dataSource.query<Array<{ count: number }>>(
+      'SELECT COUNT(*)::int AS count FROM matches',
+    );
+    expect(count).toBe(6);
   });
 });

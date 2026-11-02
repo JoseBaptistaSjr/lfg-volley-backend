@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { isDemoAuth } from './auth-mode';
 
 // Documentação OpenAPI servida em /docs (JSON em /docs-json).
 // Schemas dos DTOs e descrições dos endpoints são gerados pelo plugin do
@@ -13,7 +14,10 @@ export function setupSwagger(app: INestApplication): void {
     .setDescription(
       'API REST do Falta 1 (LFG Volley) — matchmaking de vôlei amador. ' +
         'Todas as rotas, exceto /health, exigem o JWT do Supabase Auth no ' +
-        'header Authorization. Respostas de sucesso vêm no envelope { data, meta? }.',
+        'header Authorization. Respostas de sucesso vêm no envelope { data, meta? }.' +
+        (isDemoAuth()
+          ? ' MODO DEMO: use como token o id de um jogador de GET /api/v1/demo/users.'
+          : ''),
     )
     .setVersion('1.0')
     .addBearerAuth({

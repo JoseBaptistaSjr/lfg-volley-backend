@@ -27,7 +27,8 @@
     "typecheck": "tsc --noEmit",
     "lint:check": "eslint \"{src,test}/**/*.ts\"",
     "migration:run:prod": "typeorm migration:run -d dist/config/typeorm-cli.config.js",
-    "seed:demo": "ts-node -P tsconfig.json src/database/seeds/demo.seed.ts"
+    "seed:demo": "ts-node -P tsconfig.json src/database/seeds/demo.seed.ts",
+    "seed:demo:prod": "node dist/database/seeds/demo.seed.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",

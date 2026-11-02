@@ -232,3 +232,17 @@ O Sonnet deve fazer as duas etapas em sequência na mesma resposta — rascunho 
 **Limitação conhecida**: no plano free do Render a instância hiberna e o job não roda enquanto ela dorme. As leituras críticas não dependem do job: a listagem pública filtra `scheduled_at > NOW()` e join/leave rejeitam partidas passadas.
 
 **Data**: 2026-10-26
+
+---
+
+## DT-015 — Modo demo para rodar localmente sem contas externas
+
+**Decisão**: `AUTH_MODE=demo` troca o `SupabaseAuthGuard` pelo `DemoAuthGuard`, que aceita apenas os jogadores fictícios do seed (o id do jogador é o token). O `docker compose up` sobe banco e API nesse modo, aplica as migrations e recria o seed.
+
+**Alternativas consideradas**: Supabase local via CLI (é o Auth real, mas exige instalar a CLI e sobe cerca de 10 containers), apenas deploy público (depende de contas e de planos gratuitos que hibernam).
+
+**Justificativa**: Quem avalia ou contribui com o projeto precisa conseguir rodá-lo com um comando, sem criar contas. O fluxo de negócio é idêntico; só a origem da identidade muda.
+
+**Salvaguardas**: Um bypass de autenticação em produção seria grave, então `isDemoAuth()` lança erro com `NODE_ENV=production` e a API não sobe. O modo é opt-in (padrão é Supabase), as rotas `/demo` só existem nele, e a trava tem teste. O `SupabaseAuthGuard` segue coberto por testes unitários.
+
+**Data**: 2026-11-02

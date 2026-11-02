@@ -21,6 +21,14 @@ describe('Infra (e2e)', () => {
     expect(res.body).toMatchObject({ statusCode: 401 });
   });
 
+  it('não expõe as rotas de demo fora de AUTH_MODE=demo', async () => {
+    await ctx
+      .http()
+      .get('/api/v1/demo/users')
+      .set('Authorization', 'Bearer x')
+      .expect(404);
+  });
+
   it('serve a especificação OpenAPI com as rotas da API', async () => {
     const res = await ctx.http().get('/docs-json').expect(200);
     const body = res.body as { paths: Record<string, unknown> };
