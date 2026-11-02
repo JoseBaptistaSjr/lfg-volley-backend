@@ -173,10 +173,10 @@ export class MatchesService {
   // Busca partidas próximas usando ST_DWithin do PostGIS.
   // ATENÇÃO: ST_MakePoint recebe (longitude, latitude) — longitude PRIMEIRO.
   // ST_DWithin com geography recebe distância em METROS.
-  async findNearby(query: ListMatchesQueryDto): Promise<{
-    data: MatchResponseDto[];
-    meta: { page: number; limit: number; total: number };
-  }> {
+  // A expressão do ST_DWithin precisa ser idêntica à do índice GiST
+  // idx_matches_location: qualquer diferença faz o banco voltar ao seq scan.
+  // Protegido pelo teste test/nearby-index.e2e-spec.ts.
+  buildNearbyQuery(query: ListMatchesQueryDto) {
     const {
       latitude,
       longitude,
@@ -227,6 +227,16 @@ export class MatchesService {
         { level },
       );
     }
+
+    return qb;
+  }
+
+  async findNearby(query: ListMatchesQueryDto): Promise<{
+    data: MatchResponseDto[];
+    meta: { page: number; limit: number; total: number };
+  }> {
+    const { page = 1, limit = 20 } = query;
+    const qb = this.buildNearbyQuery(query);
 
     const [matches, total] = await qb.getManyAndCount();
 

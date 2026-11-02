@@ -246,3 +246,15 @@ O Sonnet deve fazer as duas etapas em sequência na mesma resposta — rascunho 
 **Salvaguardas**: Um bypass de autenticação em produção seria grave, então `isDemoAuth()` lança erro com `NODE_ENV=production` e a API não sobe. O modo é opt-in (padrão é Supabase), as rotas `/demo` só existem nele, e a trava tem teste. O `SupabaseAuthGuard` segue coberto por testes unitários.
 
 **Data**: 2026-11-02
+
+---
+
+## DT-016 — Índice GiST de expressão para a busca por raio
+
+**Decisão**: Criar `idx_matches_location` sobre `ST_MakePoint(longitude, latitude)::geography`, mantendo as colunas `DECIMAL`.
+
+**Alternativas consideradas**: Coluna `geography` gerada (mais explícita, mas muda o schema e a regra de manter colunas `DECIMAL` na v1), cache de resultados (mascara o problema e complica a invalidação).
+
+**Justificativa**: Com 200 mil partidas, a busca caiu de 212 ms para 22 ms sem alterar schema nem query. O risco de um índice de expressão é deixar de ser usado se a query mudar, então um teste E2E verifica o plano de execução. Medições em `docs/performance.md`.
+
+**Data**: 2026-11-02
