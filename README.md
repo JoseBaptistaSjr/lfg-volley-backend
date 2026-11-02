@@ -19,7 +19,7 @@ REST API behind **Falta 1** ("one player short" in Brazilian slang), a mobile ap
 ## Highlights
 
 - **Race-free spot allocation.** Joining a match takes a pessimistic row lock on the match, so concurrent requests can never overbook it. An E2E test fires 10 simultaneous joins at a 5-spot match against a real PostgreSQL and asserts exactly 5 confirmations and a waitlist ordered 1–5.
-- **Geospatial search with PostGIS.** Nearby matches are found with `ST_DWithin` over `geography`, with radius, skill-level and status filters plus pagination.
+- **Geospatial search with PostGIS.** Nearby matches are found with `ST_DWithin` over `geography`, with radius, skill-level and status filters plus pagination. A GiST expression index took the query from 212 ms to 22 ms at 200k matches, and a test checks the index stays in the query plan ([measurements](docs/performance.md)).
 - **Automatic waitlist and quorum.** When a confirmed player leaves or is removed, the first in line is promoted and the match moves between `OPEN` and `CONFIRMED` as the minimum is reached or lost. All of this happens in a single transaction, and notifications go out only after commit.
 - **Time-driven lifecycle.** A scheduled job cancels matches that miss their confirmation deadline and closes matches that have taken place. It re-checks each match under the same lock used by joins.
 - **Social reputation instead of punishment.** Leaving after the cancellation deadline counts as a no-show. Three or more no-shows earn a public badge. Post-match ratings (skill relative to the declared level, plus conduct) are blind and open for 24h.
@@ -30,7 +30,8 @@ REST API behind **Falta 1** ("one player short" in Brazilian slang), a mobile ap
 
 | | |
 |---|---|
-| **Tests** | 165 unit tests (services at 88–100% statement coverage) + 41 E2E tests on real PostgreSQL/PostGIS |
+| **Tests** | 173 unit tests (services at 88–100% statement coverage) + 43 E2E tests on real PostgreSQL/PostGIS |
+| **Observability** | Structured JSON logs with a request id, Sentry for unexpected errors, no location or tokens in logs |
 | **CI** | GitHub Actions: lint, typecheck, unit tests with coverage, E2E, Docker build |
 | **API docs** | OpenAPI/Swagger at `/docs`, documenting the actual `{ data, meta }` response envelope |
 | **Security** | Global auth guard (explicit `@Public()` opt-out), Helmet, rate limiting behind proxies, whitelist validation, no stack traces in responses, Supabase RLS with revoked grants |

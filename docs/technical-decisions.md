@@ -258,3 +258,17 @@ O Sonnet deve fazer as duas etapas em sequência na mesma resposta — rascunho 
 **Justificativa**: Com 200 mil partidas, a busca caiu de 212 ms para 22 ms sem alterar schema nem query. O risco de um índice de expressão é deixar de ser usado se a query mudar, então um teste E2E verifica o plano de execução. Medições em `docs/performance.md`.
 
 **Data**: 2026-11-02
+
+---
+
+## DT-017 — Observabilidade com Pino e Sentry
+
+**Decisão**: Logs JSON com `nestjs-pino`, um id por requisição (header `x-request-id`) e rastreio de erros inesperados com `@sentry/nestjs`, ativado por `SENTRY_DSN`.
+
+**Alternativas consideradas**: Logger padrão do NestJS (texto sem correlação entre linhas), stack própria de métricas com Prometheus e Grafana (operação pesada demais para o tamanho do projeto).
+
+**Justificativa**: São o mínimo para investigar um problema em produção. O logger do NestJS segue em uso no código, redirecionado ao Pino, então nenhum service mudou. Enviar só erros (sem tracing) mantém o plano gratuito.
+
+**Privacidade**: Logs não guardam query string, que contém a localização do usuário, nem headers de autenticação, e identificam usuários pelo id, não pelo e-mail. Corpos de requisição não são registrados.
+
+**Data**: 2026-11-02

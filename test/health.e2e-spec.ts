@@ -16,6 +16,16 @@ describe('Infra (e2e)', () => {
     expect(res.body).toEqual({ data: { status: 'ok' } });
   });
 
+  it('devolve x-request-id para correlacionar com os logs', async () => {
+    const res = await ctx
+      .http()
+      .get('/api/v1/health')
+      .set('x-request-id', 'teste-123')
+      .expect(200);
+
+    expect(res.headers['x-request-id']).toBe('teste-123');
+  });
+
   it('rotas protegidas exigem token', async () => {
     const res = await ctx.http().get('/api/v1/users/me').expect(401);
     expect(res.body).toMatchObject({ statusCode: 401 });

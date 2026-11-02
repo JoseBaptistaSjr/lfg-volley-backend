@@ -4,8 +4,10 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { TypeOrmModuleOptions } from '@nestjs/typeorm';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { ScheduleModule } from '@nestjs/schedule';
+import { LoggerModule } from 'nestjs-pino';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import databaseConfig from './config/database.config';
+import { buildLoggerParams } from './config/logger.config';
 import supabaseConfig from './config/supabase.config';
 import { UsersModule } from './modules/users/users.module';
 import { MatchesModule } from './modules/matches/matches.module';
@@ -30,6 +32,9 @@ import { AppService } from './app.service';
       envFilePath: '.env',
       load: [databaseConfig, supabaseConfig],
     }),
+
+    // Logs estruturados com id de requisição (ver config/logger.config.ts)
+    LoggerModule.forRoot(buildLoggerParams()),
 
     // TypeORM com configuração assíncrona para aguardar ConfigModule carregar
     TypeOrmModule.forRootAsync({

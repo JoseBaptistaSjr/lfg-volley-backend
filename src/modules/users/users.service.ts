@@ -43,7 +43,7 @@ export class UsersService {
 
     if (!user) {
       this.logger.log(
-        `Primeiro acesso do usuário ${authUser.email} — criando registro`,
+        `Primeiro acesso do usuário ${authUser.id} — criando registro`,
       );
 
       user = this.userRepository.create({

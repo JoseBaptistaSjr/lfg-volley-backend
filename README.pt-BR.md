@@ -19,7 +19,7 @@ API REST do **Falta 1**, app mobile que ajuda jogadores de vôlei amador a encon
 ## Destaques
 
 - **Vagas sem condição de corrida.** Entrar numa partida aplica um lock pessimista na linha da partida, então requisições simultâneas nunca ultrapassam o limite. Um teste E2E dispara 10 entradas ao mesmo tempo numa partida de 5 vagas, contra um PostgreSQL real, e confirma exatamente 5 jogadores e uma fila de espera ordenada de 1 a 5.
-- **Busca geoespacial com PostGIS.** As partidas próximas são encontradas com `ST_DWithin` sobre `geography`, com filtros de raio, nível e status e paginação.
+- **Busca geoespacial com PostGIS.** As partidas próximas são encontradas com `ST_DWithin` sobre `geography`, com filtros de raio, nível e status e paginação. Um índice GiST de expressão levou a busca de 212 ms para 22 ms com 200 mil partidas, e um teste garante que o índice continua no plano da query ([medições](docs/performance.md)).
 - **Waitlist e quórum automáticos.** Quando um confirmado sai ou é removido, o primeiro da fila é promovido, e a partida alterna entre `OPEN` e `CONFIRMED` conforme o mínimo é atingido ou perdido. Tudo isso acontece numa única transação, e as notificações só saem depois do commit.
 - **Ciclo de vida guiado pelo tempo.** Um job agendado cancela partidas que não fecham quórum até o prazo de confirmação e encerra as que já aconteceram. Cada partida é rechecada sob o mesmo lock usado nas entradas.
 - **Reputação social em vez de punição.** Sair depois do prazo de cancelamento conta como furo. A partir de 3 furos, o perfil ganha um badge público. As avaliações pós-partida (skill relativa ao nível declarado, mais conduta) são cegas e ficam abertas por 24h.
@@ -30,7 +30,8 @@ API REST do **Falta 1**, app mobile que ajuda jogadores de vôlei amador a encon
 
 | | |
 |---|---|
-| **Testes** | 165 testes unitários (services com 88–100% de cobertura de linhas) + 41 testes E2E em PostgreSQL/PostGIS reais |
+| **Testes** | 173 testes unitários (services com 88–100% de cobertura de linhas) + 43 testes E2E em PostgreSQL/PostGIS reais |
+| **Observabilidade** | Logs JSON estruturados com id de requisição, Sentry para erros inesperados, sem localização ou tokens nos logs |
 | **CI** | GitHub Actions: lint, typecheck, testes unitários com cobertura, E2E e build Docker |
 | **Docs da API** | OpenAPI/Swagger em `/docs`, documentando o envelope real de resposta `{ data, meta }` |
 | **Segurança** | Guard de autenticação global (exceções explícitas com `@Public()`), Helmet, rate limit atrás de proxy, validação com whitelist, sem stack traces nas respostas, RLS no Supabase com grants revogados |
@@ -183,6 +184,8 @@ Para usar autenticação real, remova `AUTH_MODE=demo` do `.env` e preencha `SUP
 | `ALLOWED_ORIGINS` | Origens CORS em produção, separadas por vírgula |
 | `SWAGGER_ENABLED` | `false` oculta o `/docs` |
 | `EXPO_ACCESS_TOKEN` | Opcional; limites maiores na Expo Push API |
+| `LOG_LEVEL` / `LOG_PRETTY` | Nível de log e formato legível em desenvolvimento |
+| `SENTRY_DSN` | Opcional; ativa o rastreio de erros |
 
 ## Testes
 

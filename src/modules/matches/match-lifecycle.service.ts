@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import * as Sentry from '@sentry/nestjs';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, LessThan, Repository } from 'typeorm';
 import { Match } from '../../database/entities/match.entity';
@@ -34,6 +35,8 @@ export class MatchLifecycleService {
       this.logger.error(
         `Falha no ciclo de vida das partidas: ${(error as Error).message}`,
       );
+      // Fora de uma requisição, este erro não passa pelo exception filter
+      Sentry.captureException(error);
     }
   }
 
