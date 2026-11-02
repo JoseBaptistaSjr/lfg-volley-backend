@@ -30,7 +30,7 @@ REST API behind **Falta 1** ("one player short" in Brazilian slang), a mobile ap
 
 | | |
 |---|---|
-| **Tests** | 157 unit tests (services at 88–100% statement coverage) + 37 E2E tests on real PostgreSQL/PostGIS |
+| **Tests** | 165 unit tests (services at 88–100% statement coverage) + 41 E2E tests on real PostgreSQL/PostGIS |
 | **CI** | GitHub Actions: lint, typecheck, unit tests with coverage, E2E, Docker build |
 | **API docs** | OpenAPI/Swagger at `/docs`, documenting the actual `{ data, meta }` response envelope |
 | **Security** | Global auth guard (explicit `@Public()` opt-out), Helmet, rate limiting behind proxies, whitelist validation, no stack traces in responses, Supabase RLS with revoked grants |
@@ -143,19 +143,33 @@ All routes live under `/api/v1` and, except `/health`, require `Authorization: B
 
 ## Getting started
 
-**Requirements:** Node 20, Docker, and a Supabase project (only Auth is needed for local development).
+The whole backend runs locally with one command and no accounts. You only need Docker:
 
 ```bash
-npm install
-cp .env.local.example .env          # fill in SUPABASE_URL and SUPABASE_ANON_KEY
-docker compose up -d                # PostgreSQL 17 + PostGIS on :5432
-npm run typeorm:run                 # apply migrations
-npm run seed:demo                   # optional: demo players and matches in São Paulo
-npm run start:dev
+docker compose up --build
 ```
+
+This starts PostgreSQL + PostGIS and the API, applies the migrations and loads the demo data: 16 players and 6 matches in São Paulo covering every state. The data is recreated on each start.
 
 - API: http://localhost:3000/api/v1
 - Docs: http://localhost:3000/docs
+
+To try it in Swagger, call `GET /api/v1/demo/users`, copy a player's `id`, and paste it into **Authorize**. Ports already in use? `API_PORT=3001 DB_PORT=5435 docker compose up --build`.
+
+> **Demo mode.** The stack runs with `AUTH_MODE=demo`, where the id of a seeded player works as the token, so no Supabase project is needed. Only the source of identity changes; the rest of the API is the same. The API refuses to start in this mode with `NODE_ENV=production` ([DT-015](docs/technical-decisions.md)).
+
+### Development
+
+```bash
+npm install
+cp .env.local.example .env
+docker compose up -d postgres       # database only, on :5433
+npm run typeorm:run
+npm run seed:demo
+npm run start:dev
+```
+
+For real authentication, remove `AUTH_MODE=demo` from `.env` and set `SUPABASE_URL` and `SUPABASE_ANON_KEY`.
 
 ## Tests
 
@@ -172,7 +186,7 @@ The E2E suite applies every migration to a clean database. It then exercises geo
 
 ## Deployment
 
-The API ships as a Docker image to **Render** through the [`render.yaml`](render.yaml) Blueprint. Migrations are applied manually before each deploy. The step-by-step guide (in Portuguese) is in [`docs/deploy.md`](docs/deploy.md).
+Optional: for a public URL, the API ships as a Docker image to **Render** through the [`render.yaml`](render.yaml) Blueprint. Migrations are applied manually before each deploy. The step-by-step guide (in Portuguese) is in [`docs/deploy.md`](docs/deploy.md).
 
 ---
 

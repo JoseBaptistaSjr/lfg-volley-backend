@@ -30,7 +30,7 @@ API REST do **Falta 1**, app mobile que ajuda jogadores de vôlei amador a encon
 
 | | |
 |---|---|
-| **Testes** | 157 testes unitários (services com 88–100% de cobertura de linhas) + 37 testes E2E em PostgreSQL/PostGIS reais |
+| **Testes** | 165 testes unitários (services com 88–100% de cobertura de linhas) + 41 testes E2E em PostgreSQL/PostGIS reais |
 | **CI** | GitHub Actions: lint, typecheck, testes unitários com cobertura, E2E e build Docker |
 | **Docs da API** | OpenAPI/Swagger em `/docs`, documentando o envelope real de resposta `{ data, meta }` |
 | **Segurança** | Guard de autenticação global (exceções explícitas com `@Public()`), Helmet, rate limit atrás de proxy, validação com whitelist, sem stack traces nas respostas, RLS no Supabase com grants revogados |
@@ -143,26 +143,41 @@ Todas as rotas ficam sob `/api/v1` e, exceto `/health`, exigem `Authorization: B
 
 ## Como rodar
 
-**Requisitos:** Node 20, Docker e um projeto Supabase (localmente, só o Auth é usado).
+O backend inteiro roda localmente com um comando, sem nenhuma conta. Você só precisa do Docker:
 
 ```bash
-npm install
-cp .env.local.example .env          # preencha SUPABASE_URL e SUPABASE_ANON_KEY
-docker compose up -d                # PostgreSQL 17 + PostGIS na porta 5432
-npm run typeorm:run                 # aplica as migrations
-npm run seed:demo                   # opcional: jogadores e partidas de demo em São Paulo
-npm run start:dev
+docker compose up --build
 ```
+
+Isso sobe o PostgreSQL + PostGIS e a API, aplica as migrations e carrega os dados de demonstração: 16 jogadores e 6 partidas em São Paulo, cobrindo todos os estados. Os dados são recriados a cada início.
 
 - API: http://localhost:3000/api/v1
 - Docs: http://localhost:3000/docs
+
+Para testar no Swagger, chame `GET /api/v1/demo/users`, copie o `id` de um jogador e cole em **Authorize**. Portas ocupadas? `API_PORT=3001 DB_PORT=5435 docker compose up --build`.
+
+> **Modo demo.** O ambiente roda com `AUTH_MODE=demo`, em que o id de um jogador do seed funciona como token, então nenhum projeto Supabase é necessário. Só muda a origem da identidade; o resto da API é o mesmo. A API se recusa a subir nesse modo com `NODE_ENV=production` ([DT-015](docs/technical-decisions.md)).
+
+### Desenvolvimento
+
+```bash
+npm install
+cp .env.local.example .env
+docker compose up -d postgres       # só o banco, na porta 5433
+npm run typeorm:run
+npm run seed:demo
+npm run start:dev
+```
+
+Para usar autenticação real, remova `AUTH_MODE=demo` do `.env` e preencha `SUPABASE_URL` e `SUPABASE_ANON_KEY`.
 
 ### Variáveis de ambiente
 
 | Variável | Descrição |
 |---|---|
 | `DATABASE_URL` | Conexão PostgreSQL (no Supabase, use o **Session pooler**) |
-| `SUPABASE_URL` / `SUPABASE_ANON_KEY` | Projeto Supabase, usado para validar os tokens |
+| `AUTH_MODE` | `demo` dispensa o Supabase e aceita só os jogadores do seed (recusado em produção) |
+| `SUPABASE_URL` / `SUPABASE_ANON_KEY` | Projeto Supabase, usado para validar os tokens (fora do modo demo) |
 | `NODE_ENV` | `development` ou `production` (ativa SSL e restringe CORS) |
 | `APP_PORT` / `PORT` | Porta HTTP (`PORT` tem prioridade, como no Render) |
 | `ALLOWED_ORIGINS` | Origens CORS em produção, separadas por vírgula |
@@ -195,7 +210,7 @@ npm run migration:run:prod   # a partir do build (dist/), usado na imagem Docker
 
 ## Deploy
 
-A API é publicada como imagem Docker no **Render** pelo Blueprint [`render.yaml`](render.yaml). As migrations são aplicadas manualmente antes de cada deploy. O passo a passo está em [`docs/deploy.md`](docs/deploy.md).
+Opcional: para ter uma URL pública, a API é publicada como imagem Docker no **Render** pelo Blueprint [`render.yaml`](render.yaml). As migrations são aplicadas manualmente antes de cada deploy. O passo a passo está em [`docs/deploy.md`](docs/deploy.md).
 
 ---
 
