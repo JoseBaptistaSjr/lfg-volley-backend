@@ -6,6 +6,7 @@ import {
   IsString,
   MinLength,
 } from 'class-validator';
+import { IsOptionalNotNull } from '../../../common/decorators/is-optional-not-null.decorator';
 import {
   PlayerLevel,
   PlayerPosition,
@@ -17,7 +18,7 @@ import {
 export class UpdateUserDto {
   @IsString()
   @MinLength(1)
-  @IsOptional()
+  @IsOptionalNotNull()
   name?: string;
 
   @IsString()

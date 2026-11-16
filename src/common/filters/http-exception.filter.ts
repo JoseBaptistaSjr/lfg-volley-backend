@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
+import * as Sentry from '@sentry/nestjs';
 import type { Response } from 'express';
 
 // Filter global que garante respostas de erro seguras em qualquer ambiente.
@@ -30,6 +31,9 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       'Erro não tratado',
       exception instanceof Error ? exception.stack : String(exception),
     );
+
+    // Só erros inesperados: 4xx são respostas normais da API
+    Sentry.captureException(exception);
 
     response.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
       statusCode: HttpStatus.INTERNAL_SERVER_ERROR,

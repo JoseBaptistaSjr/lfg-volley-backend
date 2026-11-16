@@ -9,6 +9,8 @@ Formato: decisão, alternativas consideradas, justificativa e data.
 
 **Decisão**: Usar Supabase Auth com login social (Google/Apple).
 
+> **Atualização:** a v1 foi implementada com e-mail + código de verificação (OTP) no cadastro e login por e-mail e senha (etapa 02.5 do mobile). O Supabase Auth continua sendo o provider; login social segue como evolução possível.
+
 **Alternativas consideradas**:
 - Firebase Auth: Mais maduro e com maior adoção, mas adiciona dependência do ecossistema Google sem aproveitar outros serviços Firebase.
 - Auth próprio (JWT manual): Controle total, mas alto custo de implementação (refresh tokens, rate limiting, password reset, OAuth flows). Não faz sentido pra v1.
@@ -200,3 +202,73 @@ O Sonnet deve fazer as duas etapas em sequência na mesma resposta — rascunho 
 **Justificativa**: Opus é caro em tokens — reservar pra decisões de alto impacto. Sonnet é eficiente pra gerar prompts padronizados. A etapa de refinamento substitui o fluxo anterior de usar Gemini + Claude para gerar e refinar. Sonnet consegue fazer ambos com qualidade desde que seja instruído explicitamente a revisar. Claude Code executa melhor com instruções estruturadas e contexto claro (claude.md). Uma etapa por vez evita outputs incompletos e facilita review.
 
 **Data**: 2025-04-17
+
+---
+
+## DT-013 — Validação de JWT via Supabase SDK (não local)
+
+**Decisão**: Usar `supabase.auth.getUser(token)` do SDK oficial ao invés de verificação local com `jsonwebtoken` + `SUPABASE_JWT_SECRET`.
+
+**Alternativas consideradas**:
+- Verificação local com `jsonwebtoken` + HS256 secret: Sem chamada de rede, mais rápido (~1ms). Mas depende do JWT Secret legado que o Supabase está descontinuando em favor de JWT Signing Keys assimétricas.
+- Verificação local com JWKS (chaves públicas): Possível com `jose` ou `jwks-rsa`, mas adiciona complexidade de cache de chaves e rotação.
+
+**Justificativa**: O Supabase migrou pra JWT Signing Keys assimétricas. O secret legado ainda funciona mas está em processo de descontinuação. Usar `supabase.auth.getUser()` é a abordagem recomendada pela documentação oficial, funciona automaticamente com qualquer esquema de signing, e simplifica o guard (sem dependência extra). A latência adicional (~100ms por request) é aceitável pro MVP. Se virar gargalo no futuro, cache de sessão com TTL curto resolve.
+
+**Data**: 2025-04-19
+
+---
+
+## DT-014 — Ciclo de vida automático das partidas com @nestjs/schedule
+
+**Decisão**: Job agendado (`MatchLifecycleService`, a cada 5 minutos) faz as transições de status baseadas no tempo:
+- `OPEN` com `confirmation_deadline` vencido → `CANCELLED` (quórum não atingido), com push para jogadores e organizador.
+- `CONFIRMED` com `scheduled_at` no passado → `CLOSED`.
+
+**Alternativas consideradas**: pg_cron no Supabase (lógica de negócio fora do código e sem testes), status calculado na leitura (espalha a regra por todas as queries).
+
+**Justificativa**: Sem a transição, `CLOSED` nunca era alcançado — partidas passadas ficavam visíveis na Home e partidas sem quórum ficavam `OPEN` para sempre. `@nestjs/schedule` é o pacote oficial do NestJS, mantém a regra testável junto ao domínio. Cada partida expirada é tratada em transação com o mesmo lock pessimista de join/leave, com re-checagem de status sob lock.
+
+**Limitação conhecida**: no plano free do Render a instância hiberna e o job não roda enquanto ela dorme. As leituras críticas não dependem do job: a listagem pública filtra `scheduled_at > NOW()` e join/leave rejeitam partidas passadas.
+
+**Data**: 2026-10-26
+
+---
+
+## DT-015 — Modo demo para rodar localmente sem contas externas
+
+**Decisão**: `AUTH_MODE=demo` troca o `SupabaseAuthGuard` pelo `DemoAuthGuard`, que aceita apenas os jogadores fictícios do seed (o id do jogador é o token). O `docker compose up` sobe banco e API nesse modo, aplica as migrations e recria o seed.
+
+**Alternativas consideradas**: Supabase local via CLI (é o Auth real, mas exige instalar a CLI e sobe cerca de 10 containers), apenas deploy público (depende de contas e de planos gratuitos que hibernam).
+
+**Justificativa**: Quem avalia ou contribui com o projeto precisa conseguir rodá-lo com um comando, sem criar contas. O fluxo de negócio é idêntico; só a origem da identidade muda.
+
+**Salvaguardas**: Um bypass de autenticação em produção seria grave, então `isDemoAuth()` lança erro com `NODE_ENV=production` e a API não sobe. O modo é opt-in (padrão é Supabase), as rotas `/demo` só existem nele, e a trava tem teste. O `SupabaseAuthGuard` segue coberto por testes unitários.
+
+**Data**: 2026-11-02
+
+---
+
+## DT-016 — Índice GiST de expressão para a busca por raio
+
+**Decisão**: Criar `idx_matches_location` sobre `ST_MakePoint(longitude, latitude)::geography`, mantendo as colunas `DECIMAL`.
+
+**Alternativas consideradas**: Coluna `geography` gerada (mais explícita, mas muda o schema e a regra de manter colunas `DECIMAL` na v1), cache de resultados (mascara o problema e complica a invalidação).
+
+**Justificativa**: Com 200 mil partidas, a busca caiu de 212 ms para 22 ms sem alterar schema nem query. O risco de um índice de expressão é deixar de ser usado se a query mudar, então um teste E2E verifica o plano de execução. Medições em `docs/performance.md`.
+
+**Data**: 2026-11-02
+
+---
+
+## DT-017 — Observabilidade com Pino e Sentry
+
+**Decisão**: Logs JSON com `nestjs-pino`, um id por requisição (header `x-request-id`) e rastreio de erros inesperados com `@sentry/nestjs`, ativado por `SENTRY_DSN`.
+
+**Alternativas consideradas**: Logger padrão do NestJS (texto sem correlação entre linhas), stack própria de métricas com Prometheus e Grafana (operação pesada demais para o tamanho do projeto).
+
+**Justificativa**: São o mínimo para investigar um problema em produção. O logger do NestJS segue em uso no código, redirecionado ao Pino, então nenhum service mudou. Enviar só erros (sem tracing) mantém o plano gratuito.
+
+**Privacidade**: Logs não guardam query string, que contém a localização do usuário, nem headers de autenticação, e identificam usuários pelo id, não pelo e-mail. Corpos de requisição não são registrados.
+
+**Data**: 2026-11-02

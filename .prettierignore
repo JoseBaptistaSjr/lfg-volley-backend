@@ -1,0 +1,3 @@
+# Migrations já aplicadas são imutáveis — não reformatar
+src/database/migrations/
+dist/

@@ -1,0 +1,24 @@
+# Banco descartável para os testes E2E — dados em memória (tmpfs), recriado a
+# cada `up`. Porta 5440 para não conflitar com o banco de desenvolvimento.
+#   docker compose -f docker-compose.e2e.yml up -d --wait
+#   npm run test:e2e
+#   docker compose -f docker-compose.e2e.yml down
+services:
+  postgres-e2e:
+    image: postgis/postgis:17-3.5
+    container_name: lfg_volley_postgres_e2e
+    environment:
+      POSTGRES_DB: lfg_volley_e2e
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5440:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d lfg_volley_e2e"]
+      interval: 2s
+      timeout: 5s
+      retries: 30

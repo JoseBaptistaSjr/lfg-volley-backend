@@ -7,12 +7,14 @@ import * as dotenv from 'dotenv';
 dotenv.config();
 
 // DataSource para os comandos do TypeORM CLI:
-// npm run typeorm:generate, typeorm:run, typeorm:revert
+// npm run typeorm:generate, typeorm:run, typeorm:revert (TS, via ts-node)
+// npm run migration:run:prod (JS compilado em dist/, sem ts-node — imagem Docker)
+// Globs relativos a __dirname para funcionar tanto em src/ quanto em dist/.
 export default new DataSource({
   type: 'postgres',
   url: process.env.DATABASE_URL,
-  entities: ['src/database/**/*.entity.ts'],
-  migrations: ['src/database/migrations/*.ts'],
+  entities: [__dirname + '/../database/entities/*.entity{.ts,.js}'],
+  migrations: [__dirname + '/../database/migrations/*{.ts,.js}'],
   namingStrategy: new SnakeNamingStrategy(),
   ssl:
     process.env.NODE_ENV === 'production'

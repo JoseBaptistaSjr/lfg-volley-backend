@@ -59,7 +59,7 @@ const makeMatchPlayer = (userId: string): MatchPlayer =>
     position: null,
     created_at: new Date(),
     updated_at: new Date(),
-  }) as MatchPlayer;
+  }) as unknown as MatchPlayer;
 
 const makeRating = (): Rating =>
   ({
@@ -73,7 +73,7 @@ const makeRating = (): Rating =>
     conduct_vote: ConductVote.UP,
     created_at: new Date(),
     updated_at: new Date(),
-  }) as Rating;
+  }) as unknown as Rating;
 
 const validDto: CreateRatingDto = {
   rated_id: RATED_ID,

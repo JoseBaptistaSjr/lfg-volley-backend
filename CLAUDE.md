@@ -8,11 +8,14 @@ App mobile de matchmaking (LFG) para vôlei amador. Conecta jogadores a partidas
 
 | Camada       | Tecnologia                           |
 | ------------ | ------------------------------------ |
-| Runtime      | NestJS + TypeORM                     |
-| Banco        | PostgreSQL + PostGIS                 |
-| Auth         | Supabase Auth (Google/Apple sign-in) |
+| Runtime      | NestJS 11 + TypeORM 0.3              |
+| Banco        | PostgreSQL 17 + PostGIS              |
+| Auth         | Supabase Auth (e-mail + senha, verificação por código de 6 dígitos). Em dev, modo demo (ver "Rodando localmente") |
 | Notificações | Expo Notifications (push via API)    |
-| Deploy       | Render.com                           |
+| Jobs         | `@nestjs/schedule` (ciclo de vida das partidas, a cada 5 min) |
+| Documentação | Swagger em `/docs` (`SWAGGER_ENABLED`) |
+| Logs e erros | `nestjs-pino` (JSON) + Sentry (opcional, `SENTRY_DSN`) |
+| Deploy       | Render.com (`render.yaml`, `Dockerfile`) |
 | Deploy DB    | Supabase (PostgreSQL gerenciado)     |
 
 ## Convenções de Código
@@ -30,8 +33,8 @@ App mobile de matchmaking (LFG) para vôlei amador. Conecta jogadores a partidas
   - DTOs: sufixo descritivo → `CreateMatchDto`, `UpdateMatchDto`, `MatchResponseDto`. Todo endpoint retorna um ResponseDto, nunca a entity diretamente.
 - **Versionamento de API**: prefixo `/api/v1/`.
 - **Commits**: Conventional Commits em português → `feat: adiciona criação de partida`.
-- **Testes**: Jest (padrão do NestJS). Cada módulo deve ter pelo menos testes unitários do service (`*.service.spec.ts`). Arquivos de teste ficam ao lado do arquivo testado.
-- **ESLint/Prettier**: Manter a configuração padrão gerada pelo NestJS. Não customizar na v1.
+- **Testes**: Jest (padrão do NestJS). Cada módulo deve ter pelo menos testes unitários do service (`*.service.spec.ts`). Arquivos de teste ficam ao lado do arquivo testado. Fluxos que dependem do banco (locks, PostGIS, índices, seed) têm testes E2E em `test/*.e2e-spec.ts`, rodando contra um PostGIS real e descartável (ver "Rodando localmente").
+- **ESLint/Prettier**: Configuração padrão do NestJS, com uma exceção: `src/database/migrations/` fica fora do ESLint e do Prettier. Migration já aplicada não é reformatada nem editada — mudança de schema é sempre uma migration nova.
 
 ## Estrutura de Pastas
 
@@ -52,13 +55,19 @@ src/
 │   ├── matches/           # CRUD de partidas + lógica de vagas/waitlist
 │   ├── ratings/           # Avaliações pós-partida
 │   ├── notifications/     # Push notifications via Expo
-│   └── alerts/            # Sistema "Me Avise" (partida perto de mim)
+│   ├── alerts/            # Sistema "Me Avise" (partida perto de mim)
+│   └── demo/              # GET /demo/users — só existe com AUTH_MODE=demo
 ├── database/
 │   ├── entities/          # Entidades TypeORM
 │   ├── migrations/        # Migrations (criadas pelo Claude Code, executadas pelo dev)
 │   └── seeds/             # Seeds (criados pelo Claude Code, executados pelo dev)
+├── app.setup.ts           # configureApp(): pipes, filtros, CORS, Helmet — usado pelo main e pelos E2E
+├── instrument.ts          # Sentry.init — precisa ser o primeiro import do main.ts
 ├── app.module.ts
 └── main.ts
+test/                      # Testes E2E (PostGIS real, porta 5440)
+scripts/                   # Benchmark da busca por raio e métricas do piloto (fora do build)
+docs/                      # Decisões técnicas, deploy, performance, piloto
 ```
 
 ## Estrutura Interna de Cada Módulo
@@ -179,19 +188,21 @@ modules/matches/
 
 | #  | Etapa                        | Status | Critério de Pronto                                                              |
 | -- | ---------------------------- | ------ | ------------------------------------------------------------------------------- |
-| 01 | Setup dos repositórios       | 🔲     | Repos backend (NestJS) e mobile (Expo) criados, TypeORM configurado, Supabase conectado |
-| 02 | Auth (Supabase)              | 🔲     | Login Google/Apple funcional, guard de auth protegendo rotas, token validado    |
-| 03 | Módulo Users                 | 🔲     | CRUD de perfil, endpoint GET /users/me, atualização de posições e nível         |
-| 04 | Módulo Matches (CRUD)        | 🔲     | Criar, listar, detalhar, cancelar partida. Filtro por raio (PostGIS)           |
-| 05 | Módulo Match Players         | 🔲     | Entrar/sair de partida, waitlist automática, transição de status                |
-| 06 | Gestão do Organizador        | 🔲     | Checklist de pagamento, remover jogador, chamar da waitlist                     |
-| 07 | Módulo Ratings               | 🔲     | Avaliação pós-partida com janela de 24h, avaliações cegas, cálculo de score    |
-| 08 | Cancelamento e No-show       | 🔲     | Regra de prazo, contador de furos, badge "Costuma cancelar"                    |
-| 09 | Módulo Notifications         | 🔲     | Push via Expo: falta jogador, partida confirmada, vaga aberta, alerta regional |
-| 10 | Módulo Alerts (Me Avise)     | 🔲     | CRUD de alertas por raio, trigger ao criar partida em área coberta             |
-| 11 | Telas Mobile (Expo)          | 🔲     | Home, criar partida, detalhe, minhas partidas, perfil, login                   |
-| 12 | Integração e Testes E2E      | 🔲     | Fluxo completo funcional: criar → entrar → jogar → avaliar                    |
-| 13 | Polish e Deploy              | 🔲     | App publicável, backend no Render, banco no Supabase, push funcionando         |
+| 01 | Setup dos repositórios       | ✅     | Repos backend (NestJS) e mobile (Expo) criados, TypeORM configurado, Supabase conectado |
+| 02 | Auth (Supabase)              | ✅     | Login por e-mail e senha com verificação por código, guard de auth protegendo rotas, token validado |
+| 03 | Módulo Users                 | ✅     | CRUD de perfil, endpoint GET /users/me, atualização de posições e nível         |
+| 04 | Módulo Matches (CRUD)        | ✅     | Criar, listar, detalhar, cancelar partida. Filtro por raio (PostGIS)           |
+| 05 | Módulo Match Players         | ✅     | Entrar/sair de partida, waitlist automática, transição de status                |
+| 06 | Gestão do Organizador        | ✅     | Checklist de pagamento, remover jogador, chamar da waitlist                     |
+| 07 | Módulo Ratings               | ✅     | Avaliação pós-partida com janela de 24h, avaliações cegas, cálculo de score    |
+| 08 | Cancelamento e No-show       | ✅     | Regra de prazo, contador de furos, badge "Costuma cancelar"                    |
+| 09 | Módulo Notifications         | ✅     | Push via Expo: falta jogador, partida confirmada, vaga aberta, alerta regional |
+| 10 | Módulo Alerts (Me Avise)     | ✅     | CRUD de alertas por raio, trigger ao criar partida em área coberta             |
+| 11 | Telas Mobile (Expo)          | ✅     | Home, criar partida, detalhe, minhas partidas, perfil, login                   |
+| 12 | Integração e Testes E2E      | ✅     | Fluxo completo funcional: criar → entrar → jogar → avaliar                    |
+| 13 | Polish e Deploy              | 🟡     | App publicável, backend no Render, banco no Supabase, push funcionando         |
+
+> **Etapa 13**: o polish foi feito em fases (correções, Swagger/E2E/CI/Docker, qualidade do mobile, READMEs, modo demo local, índices e observabilidade). Falta o deploy: Render, migrations no Supabase, Firebase/FCM e o APK.
 
 ## Padrão de Resposta da API
 
@@ -221,7 +232,10 @@ Todas as respostas seguem o mesmo envelope:
 
 ## Variáveis de Ambiente
 
-O projeto deve ter um `.env.example` na raiz com todas as variáveis obrigatórias:
+Há dois modelos na raiz, e toda variável nova entra nos dois (e no `render.yaml`, se for usada em produção):
+
+- `.env.example` — produção/Supabase.
+- `.env.local.example` — ambiente local com Docker Compose e `AUTH_MODE=demo`.
 
 ```env
 # Banco
@@ -235,12 +249,39 @@ SUPABASE_ANON_KEY=eyJ...
 NODE_ENV=development
 APP_PORT=3000
 API_PREFIX=api/v1
+ALLOWED_ORIGINS=          # CORS em produção, separadas por vírgula
+SWAGGER_ENABLED=true
 
 # Expo Push
 EXPO_ACCESS_TOKEN=
+
+# Logs e erros
+LOG_LEVEL=info            # debug, info, warn ou error
+LOG_PRETTY=false          # true só em desenvolvimento
+SENTRY_DSN=               # vazio = nada é enviado
+
+# Só local
+AUTH_MODE=demo            # recusado com NODE_ENV=production
 ```
 
 Claude Code deve criar o `.env.example` mas NUNCA criar ou modificar o `.env` real.
+
+## Rodando localmente
+
+| O quê | Comando | Porta |
+| --- | --- | --- |
+| Banco + API em modo demo, com migrations e seed | `docker compose up --build` | DB `5433`, API `3000` |
+| Banco descartável dos E2E (tmpfs) | `npm run test:e2e:db` → `npm run test:e2e` → `npm run test:e2e:db:down` | `5440` |
+
+- A porta `5432` da máquina do dev é usada por outro projeto. Não usar.
+- **Modo demo** (`AUTH_MODE=demo`, DT-015): o `DemoAuthGuard` aceita o id de um jogador do seed como token, e `GET /demo/users` lista esses jogadores. `isDemoAuth()` recusa o modo com `NODE_ENV=production` — nunca enfraquecer essa trava.
+- Antes de commitar: `npm run lint:check`, `npm run typecheck`, `npm test` e, se mexeu em query, entidade, migration ou seed, os E2E.
+
+## Observabilidade
+
+- Logs via `Logger` do NestJS, que o `nestjs-pino` transforma em JSON com id de requisição (header `x-request-id`) e id do usuário (DT-017).
+- Nunca logar e-mail, token, localização ou query string. Identificar usuário pelo id. O `logger.config.ts` já remove `authorization` e loga só o path da URL.
+- Erro inesperado: o `GlobalExceptionFilter` envia ao Sentry e responde 500 genérico. Fora de requisição (jobs), chamar `Sentry.captureException` no `catch`.
 
 ## Segurança
 
@@ -275,8 +316,10 @@ Claude Code deve criar o `.env.example` mas NUNCA criar ou modificar o `.env` re
 - Commits granulares: um commit por feature lógica completada.
 - **Git**: Ao iniciar uma etapa, criar branch `feat/etapa-XX-descricao` a partir da main e fazer checkout. Não fazer push, merge ou qualquer outra operação git — o dev faz manualmente.
 - **Padrão de branch**: `feat/etapa-01-setup`, `feat/etapa-02-auth`, `feat/etapa-03-users`, etc.
-- **Banco de dados (CRÍTICO)**: Pode criar arquivos de migrations e seeds, mas NUNCA executá-los (nenhum comando `migration:run`, `seed:run`, etc.). TypeORM SEMPRE com `synchronize: false`. Quem executa migrations e seeds é o dev manualmente.
-- **API Requests**: Ao criar novos endpoints, adicionar os requests correspondentes no arquivo `api-requests.http` na raiz do projeto, organizados por etapa. Incluir variantes com e sem token quando o endpoint for protegido.
+- **Banco de dados (CRÍTICO)**: Pode criar arquivos de migrations e seeds, mas NUNCA executá-los (nenhum comando `migration:run`, `seed:run`, etc.). TypeORM SEMPRE com `synchronize: false`. Quem executa migrations e seeds é o dev manualmente. A suíte E2E aplica as migrations sozinha no banco descartável da porta 5440, e rodá-la é permitido; qualquer outro banco (local do dev, Supabase) está fora de alcance.
+- **API Requests**: Ao criar novos endpoints, adicionar os requests correspondentes no arquivo `api-requests.http` na raiz do projeto, organizados por etapa. Incluir variantes com e sem token quando o endpoint for protegido. O arquivo é local (está no `.gitignore`); o contrato versionado é o Swagger, então todo endpoint novo usa `@ApiEndpoint` e DTOs documentados.
+- **Decisões técnicas**: decisão de arquitetura ou de dependência nova vira um `DT-XXX` em `docs/technical-decisions.md` antes do código.
+- **Performance**: a busca por raio depende do índice GiST de expressão (DT-016). Se mudar a expressão em `buildNearbyQuery`, mudar o índice na mesma entrega — o teste `test/nearby-index.e2e-spec.ts` falha quando os dois divergem.
 
 ## Proibições Explícitas (Anti-patterns)
 

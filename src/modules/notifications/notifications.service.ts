@@ -6,6 +6,15 @@ import { PushToken } from '../../database/entities/push-token.entity';
 import { RegisterTokenDto } from './dto/register-token.dto';
 import { PushTokenResponseDto } from './dto/push-token-response.dto';
 
+const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
+const EXPO_MAX_BATCH_SIZE = 100;
+
+// Ticket retornado pela Expo Push API para cada mensagem enviada.
+interface ExpoPushTicket {
+  status: 'ok' | 'error';
+  details?: { error?: string };
+}
+
 @Injectable()
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
@@ -74,43 +83,86 @@ export class NotificationsService {
 
     try {
       const tokens = await this.pushTokenRepository.find({
-        where: { user: { id: In(userIds) }, active: true },
+        where: { user: { id: In([...new Set(userIds)]) }, active: true },
         select: ['token'],
       });
 
-      if (tokens.length === 0) return;
+      // O mesmo token pode estar ativo em mais de um registro — enviar uma vez
+      const uniqueTokens = [...new Set(tokens.map((pt) => pt.token))];
+      if (uniqueTokens.length === 0) return;
 
-      const messages = tokens.map((pt) => ({
-        to: pt.token,
-        title,
-        body,
-        ...(data ? { data } : {}),
-      }));
-
-      const headers: Record<string, string> = {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-      };
-
-      if (process.env.EXPO_ACCESS_TOKEN) {
-        headers['Authorization'] = `Bearer ${process.env.EXPO_ACCESS_TOKEN}`;
-      }
-
-      const response = await fetch('https://exp.host/--/api/v2/push/send', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(messages),
-      });
-
-      if (!response.ok) {
-        this.logger.warn(
-          `Expo Push API retornou status ${response.status} para ${userIds.length} usuário(s)`,
+      // Expo aceita no máximo 100 mensagens por request
+      for (let i = 0; i < uniqueTokens.length; i += EXPO_MAX_BATCH_SIZE) {
+        await this.sendBatch(
+          uniqueTokens.slice(i, i + EXPO_MAX_BATCH_SIZE),
+          title,
+          body,
+          data,
         );
       }
     } catch (error) {
       // Push é best-effort: logar e ignorar — nunca propagar para o chamador
       this.logger.error(
         `Falha ao enviar push para ${userIds.length} usuário(s): ${(error as Error).message}`,
+      );
+    }
+  }
+
+  // Envia um lote à Expo Push API e desativa tokens que a Expo reportar como
+  // DeviceNotRegistered (app desinstalado ou permissão revogada).
+  // Os tickets voltam na mesma ordem das mensagens enviadas.
+  private async sendBatch(
+    tokens: string[],
+    title: string,
+    body: string,
+    data?: Record<string, string>,
+  ): Promise<void> {
+    const messages = tokens.map((to) => ({
+      to,
+      title,
+      body,
+      ...(data ? { data } : {}),
+    }));
+
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    };
+
+    if (process.env.EXPO_ACCESS_TOKEN) {
+      headers['Authorization'] = `Bearer ${process.env.EXPO_ACCESS_TOKEN}`;
+    }
+
+    const response = await fetch(EXPO_PUSH_URL, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(messages),
+    });
+
+    if (!response.ok) {
+      this.logger.warn(
+        `Expo Push API retornou status ${response.status} para ${tokens.length} token(s)`,
+      );
+      return;
+    }
+
+    const payload = (await response.json()) as { data?: ExpoPushTicket[] };
+    const deadTokens = (payload.data ?? [])
+      .map((ticket, index) =>
+        ticket.status === 'error' &&
+        ticket.details?.error === 'DeviceNotRegistered'
+          ? tokens[index]
+          : null,
+      )
+      .filter((token): token is string => token !== null);
+
+    if (deadTokens.length > 0) {
+      await this.pushTokenRepository.update(
+        { token: In(deadTokens) },
+        { active: false },
+      );
+      this.logger.log(
+        `${deadTokens.length} push token(s) desativado(s) — DeviceNotRegistered`,
       );
     }
   }

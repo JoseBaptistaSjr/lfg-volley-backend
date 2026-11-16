@@ -217,6 +217,7 @@ describe('AlertsService', () => {
         ['user-a', 'user-b'],
         'Nova partida perto de você! 📍',
         'Vôlei da quinta',
+        { matchId: 'match-001' },
       );
     });
 
@@ -235,6 +236,7 @@ describe('AlertsService', () => {
         expect.any(Array),
         'Nova partida perto de você! 📍',
         'Partida de vôlei',
+        { matchId: 'match-001' },
       );
     });
 

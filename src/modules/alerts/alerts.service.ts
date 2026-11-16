@@ -149,6 +149,7 @@ export class AlertsService {
         userIds,
         'Nova partida perto de você! 📍',
         title ?? 'Partida de vôlei',
+        { matchId },
       );
     } catch (error) {
       // Alertas são best-effort — nunca propagar para o chamador

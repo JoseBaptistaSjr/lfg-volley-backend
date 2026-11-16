@@ -39,6 +39,50 @@ export class MatchPlayersService {
     });
   }
 
+  // Recarrega o registro com a relação do usuário para popular o DTO.
+  // Chamado sempre após o commit/release da transação.
+  private async reloadWithUser(
+    matchPlayerId: string,
+  ): Promise<MatchPlayerResponseDto> {
+    const withUser = await this.matchPlayerRepository.findOne({
+      where: { id: matchPlayerId },
+      relations: ['user'],
+    });
+
+    return this.toDto(withUser!);
+  }
+
+  // Envia push para os jogadores CONFIRMED da partida (exceto excludeUserId).
+  // Pós-commit e best-effort: falha na busca é logada, nunca propagada —
+  // a operação de negócio já foi persistida.
+  private async notifyConfirmedPlayers(
+    matchId: string,
+    title: string,
+    body: string,
+    excludeUserId?: string,
+  ): Promise<void> {
+    try {
+      const confirmed = await this.matchPlayerRepository.find({
+        where: {
+          match: { id: matchId },
+          status: MatchPlayerStatus.CONFIRMED,
+        },
+      });
+
+      const userIds = confirmed
+        .map((mp) => mp.user_id)
+        .filter((id) => id !== excludeUserId);
+
+      void this.notificationsService.sendPush(userIds, title, body, {
+        matchId,
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Falha ao buscar jogadores para notificação da partida ${matchId}: ${(error as Error).message}`,
+      );
+    }
+  }
+
   // Retorna o user_id do jogador promovido, ou null se waitlist vazia.
   // Alterado de Promise<boolean> para permitir notificações ao promovido.
   private async promoteFirstFromWaitlist(
@@ -74,16 +118,24 @@ export class MatchPlayersService {
     await qr.connect();
     await qr.startTransaction();
 
+    // Preenchidos dentro da transação e usados no trabalho pós-commit.
+    // Pós-commit fica FORA do try: uma falha ali não pode disparar
+    // rollbackTransaction em transação já commitada.
+    let matchPlayer: MatchPlayer;
+    let match: Match;
+    let reachedQuorum = false;
+
     try {
       // Lock pessimista: serializa joins concorrentes
-      const match = await qr.manager.findOne(Match, {
+      const locked = await qr.manager.findOne(Match, {
         where: { id: matchId },
         lock: { mode: 'pessimistic_write' },
       });
 
-      if (!match) {
+      if (!locked) {
         throw new NotFoundException('Partida não encontrada');
       }
+      match = locked;
 
       // Verificação temporal: antes de qualquer outro check de status
       if (match.scheduled_at < new Date()) {
@@ -143,8 +195,6 @@ export class MatchPlayersService {
         newPosition = parseInt(result[0].next, 10);
       }
 
-      let matchPlayer: MatchPlayer;
-
       if (existing) {
         // Reativar registro existente (era CANCELLED ou REMOVED)
         existing.status = newStatus;
@@ -164,11 +214,12 @@ export class MatchPlayersService {
       }
 
       // Se novo confirmado atinge quórum mínimo e partida ainda é OPEN → CONFIRMED
-      if (
+      reachedQuorum =
         newStatus === MatchPlayerStatus.CONFIRMED &&
         confirmedCount + 1 >= match.min_players &&
-        match.status === MatchStatus.OPEN
-      ) {
+        match.status === MatchStatus.OPEN;
+
+      if (reachedQuorum) {
         await qr.manager.update(Match, matchId, {
           status: MatchStatus.CONFIRMED,
         });
@@ -178,47 +229,24 @@ export class MatchPlayersService {
       }
 
       await qr.commitTransaction();
-
-      // Push pós-commit: OPEN → CONFIRMED (quórum atingido)
-      // Fire-and-forget: void suprime aviso de Promise ignorada
-      if (
-        newStatus === MatchPlayerStatus.CONFIRMED &&
-        confirmedCount + 1 >= match.min_players &&
-        match.status === MatchStatus.OPEN
-      ) {
-        const confirmedPlayers = await this.matchPlayerRepository.find({
-          where: {
-            match: { id: matchId },
-            status: MatchPlayerStatus.CONFIRMED,
-          },
-          select: ['user_id'],
-        });
-
-        const notifyIds = confirmedPlayers
-          .map((mp) => mp.user_id)
-          .filter((id) => id !== userId);
-
-        void this.notificationsService.sendPush(
-          notifyIds,
-          'Partida confirmada! 🏐',
-          `Quórum atingido para ${match.title ?? match.location_name}`,
-          { matchId },
-        );
-      }
-
-      // Recarregar com relação do usuário para popular o DTO
-      const withUser = await this.matchPlayerRepository.findOne({
-        where: { id: matchPlayer.id },
-        relations: ['user'],
-      });
-
-      return this.toDto(withUser!);
     } catch (error) {
       await qr.rollbackTransaction();
       throw error;
     } finally {
       await qr.release();
     }
+
+    // Push pós-commit: OPEN → CONFIRMED (quórum atingido)
+    if (reachedQuorum) {
+      await this.notifyConfirmedPlayers(
+        matchId,
+        'Partida confirmada! 🏐',
+        `Quórum atingido para ${match.title ?? match.location_name}`,
+        userId,
+      );
+    }
+
+    return this.reloadWithUser(matchPlayer.id);
   }
 
   // Sai de uma partida.
@@ -349,26 +377,11 @@ export class MatchPlayersService {
         confirmedAfter < match.min_players &&
         match.status === MatchStatus.CONFIRMED
       ) {
-        try {
-          const remainingConfirmed = await this.matchPlayerRepository.find({
-            where: {
-              match: { id: matchId },
-              status: MatchPlayerStatus.CONFIRMED,
-            },
-            select: ['user_id'],
-          });
-
-          void this.notificationsService.sendPush(
-            remainingConfirmed.map((mp) => mp.user_id),
-            'Atenção! ⚠️',
-            `A partida ${match.title ?? match.location_name} precisa de mais jogadores`,
-            { matchId },
-          );
-        } catch (findError) {
-          this.logger.warn(
-            `Falha ao buscar jogadores para notificação de quórum (leave): ${(findError as Error).message}`,
-          );
-        }
+        await this.notifyConfirmedPlayers(
+          matchId,
+          'Atenção! ⚠️',
+          `A partida ${match.title ?? match.location_name} precisa de mais jogadores`,
+        );
       }
     } catch (error) {
       await qr.rollbackTransaction();
@@ -379,12 +392,7 @@ export class MatchPlayersService {
 
     // Reload fora da transação: se falhar aqui, não há risco de chamar
     // rollbackTransaction em uma transação já commitada.
-    const refreshed = await this.matchPlayerRepository.findOne({
-      where: { id: savedMatchPlayerId },
-      relations: ['user'],
-    });
-
-    return this.toDto(refreshed!);
+    return this.reloadWithUser(savedMatchPlayerId);
   }
 
   // Toggle de pagamento de um jogador. Apenas o organizador pode alterar.
@@ -454,15 +462,23 @@ export class MatchPlayersService {
     await qr.connect();
     await qr.startTransaction();
 
+    // Preenchidos na transação; pós-commit fica fora do try (ver join).
+    let match: Match;
+    let matchPlayerId: string;
+    let wasConfirmed = false;
+    let promotedUserId: string | null = null;
+    let confirmedAfter = 0;
+
     try {
-      const match = await qr.manager.findOne(Match, {
+      const locked = await qr.manager.findOne(Match, {
         where: { id: matchId },
         lock: { mode: 'pessimistic_write' },
       });
 
-      if (!match) {
+      if (!locked) {
         throw new NotFoundException('Partida não encontrada');
       }
+      match = locked;
 
       // Verificação temporal: antes de qualquer outro check de status
       if (match.scheduled_at < new Date()) {
@@ -497,14 +513,11 @@ export class MatchPlayersService {
         throw new NotFoundException('Jogador não está inscrito nesta partida');
       }
 
-      const wasConfirmed = matchPlayer.status === MatchPlayerStatus.CONFIRMED;
+      wasConfirmed = matchPlayer.status === MatchPlayerStatus.CONFIRMED;
       matchPlayer.status = MatchPlayerStatus.REMOVED;
       matchPlayer.position = null;
       await qr.manager.save(MatchPlayer, matchPlayer);
-
-      // Hoistados para uso no push pós-commit (fora do if(wasConfirmed))
-      let promotedUserId: string | null = null;
-      let confirmedAfter = 0;
+      matchPlayerId = matchPlayer.id;
 
       if (wasConfirmed) {
         promotedUserId = await this.promoteFirstFromWaitlist(
@@ -533,68 +546,47 @@ export class MatchPlayersService {
       }
 
       await qr.commitTransaction();
-
-      // Push para o jogador removido
-      void this.notificationsService.sendPush(
-        [targetUserId],
-        'Removido da partida',
-        `Você foi removido da partida ${match.title ?? match.location_name}`,
-        { matchId },
-      );
-
-      // Push se promoveu alguém da waitlist
-      if (promotedUserId) {
-        void this.notificationsService.sendPush(
-          [promotedUserId],
-          'Vaga confirmada! 🎉',
-          `Você foi promovido na partida ${match.title ?? match.location_name}`,
-          { matchId },
-        );
-      }
-
-      // Push se quórum perdido (CONFIRMED → OPEN)
-      // find() em try/catch próprio: se falhar após commit, não aciona rollback
-      // na transação já finalizada nem oculta o erro real ao cliente.
-      if (
-        wasConfirmed &&
-        confirmedAfter < match.min_players &&
-        match.status === MatchStatus.CONFIRMED
-      ) {
-        try {
-          const remainingConfirmed = await this.matchPlayerRepository.find({
-            where: {
-              match: { id: matchId },
-              status: MatchPlayerStatus.CONFIRMED,
-            },
-            select: ['user_id'],
-          });
-
-          void this.notificationsService.sendPush(
-            remainingConfirmed.map((mp) => mp.user_id),
-            'Atenção! ⚠️',
-            `A partida ${match.title ?? match.location_name} precisa de mais jogadores`,
-            { matchId },
-          );
-        } catch (findError) {
-          this.logger.warn(
-            `Falha ao buscar jogadores para notificação de quórum (removePlayer): ${(findError as Error).message}`,
-          );
-        }
-      }
-
-      // Recarregar com relação do usuário para popular MatchPlayerResponseDto
-      const withUser = await this.matchPlayerRepository.findOne({
-        where: { id: matchPlayer.id },
-        relations: ['user'],
-      });
-
-      return this.toDto(withUser!);
     } catch (error) {
       await qr.rollbackTransaction();
       throw error;
     } finally {
       await qr.release();
     }
+
+    const label = match.title ?? match.location_name;
+
+    // Push para o jogador removido
+    void this.notificationsService.sendPush(
+      [targetUserId],
+      'Removido da partida',
+      `Você foi removido da partida ${label}`,
+      { matchId },
+    );
+
+    // Push se promoveu alguém da waitlist
+    if (promotedUserId) {
+      void this.notificationsService.sendPush(
+        [promotedUserId],
+        'Vaga confirmada! 🎉',
+        `Você foi promovido na partida ${label}`,
+        { matchId },
+      );
+    }
+
+    // Push se quórum perdido (CONFIRMED → OPEN)
+    if (
+      wasConfirmed &&
+      confirmedAfter < match.min_players &&
+      match.status === MatchStatus.CONFIRMED
+    ) {
+      await this.notifyConfirmedPlayers(
+        matchId,
+        'Atenção! ⚠️',
+        `A partida ${label} precisa de mais jogadores`,
+      );
+    }
+
+    return this.reloadWithUser(matchPlayerId);
   }
 
   // Promove manualmente um jogador da waitlist para CONFIRMED.
@@ -610,15 +602,20 @@ export class MatchPlayersService {
     await qr.connect();
     await qr.startTransaction();
 
+    // Preenchidos na transação; pós-commit fica fora do try (ver join).
+    let match: Match;
+    let matchPlayerId: string;
+
     try {
-      const match = await qr.manager.findOne(Match, {
+      const locked = await qr.manager.findOne(Match, {
         where: { id: matchId },
         lock: { mode: 'pessimistic_write' },
       });
 
-      if (!match) {
+      if (!locked) {
         throw new NotFoundException('Partida não encontrada');
       }
+      match = locked;
 
       // Verificação temporal: antes de qualquer outro check de status
       if (match.scheduled_at < new Date()) {
@@ -667,6 +664,7 @@ export class MatchPlayersService {
       matchPlayer.status = MatchPlayerStatus.CONFIRMED;
       matchPlayer.position = null;
       await qr.manager.save(MatchPlayer, matchPlayer);
+      matchPlayerId = matchPlayer.id;
       this.logger.log(
         `Jogador ${matchPlayer.user_id} promovido manualmente para CONFIRMED na partida ${matchId}`,
       );
@@ -692,19 +690,22 @@ export class MatchPlayersService {
       }
 
       await qr.commitTransaction();
-
-      const withUser = await this.matchPlayerRepository.findOne({
-        where: { id: matchPlayer.id },
-        relations: ['user'],
-      });
-
-      return this.toDto(withUser!);
     } catch (error) {
       await qr.rollbackTransaction();
       throw error;
     } finally {
       await qr.release();
     }
+
+    // Push pós-commit para o jogador promovido manualmente
+    void this.notificationsService.sendPush(
+      [targetUserId],
+      'Vaga confirmada! 🎉',
+      `Você foi promovido na partida ${match.title ?? match.location_name}`,
+      { matchId },
+    );
+
+    return this.reloadWithUser(matchPlayerId);
   }
 
   // Lista jogadores de uma partida (CONFIRMED e WAITLIST).
