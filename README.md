@@ -225,7 +225,6 @@ This project was built with [Claude Code](https://claude.com/claude-code), worki
 - **[`CLAUDE.md`](CLAUDE.md)** is the operational spec. It holds the conventions, the full database schema, the API contract, a roadmap with acceptance criteria per stage, and explicit guardrails: never run migrations, never use `synchronize`, never return raw entities, no `any`.
 - **Decisions come first.** Architecture and product trade-offs are settled and logged in `docs/technical-decisions.md` before any implementation starts.
 - **One stage per branch.** Each roadmap stage gets its own branch and pull request. A human reviews and merges, and runs migrations against real databases.
-- The structured prompts used for each mobile stage are kept in the mobile repo's [`PROMPTS.md`](https://github.com/JoseBaptistaSjr/lfg-volley-mobile/blob/main/PROMPTS.md).
 
 ## License
 
