@@ -251,7 +251,6 @@ O projeto foi construído com o [Claude Code](https://claude.com/claude-code), a
 - **[`CLAUDE.md`](CLAUDE.md)** é a especificação operacional. Reúne as convenções, o schema completo do banco, o contrato da API, um roadmap com critério de pronto por etapa e travas explícitas: nunca rodar migrations, nunca usar `synchronize`, nunca retornar entidades cruas, sem `any`.
 - **Decisões vêm antes do código.** Os trade-offs de arquitetura e de produto são definidos e registrados em `docs/technical-decisions.md` antes de qualquer implementação.
 - **Uma etapa por branch.** Cada etapa do roadmap tem sua própria branch e pull request. Um humano revisa e faz o merge, e é ele quem executa as migrations nos bancos reais.
-- Os prompts estruturados usados em cada etapa do mobile estão no [`PROMPTS.md`](https://github.com/JoseBaptistaSjr/lfg-volley-mobile/blob/main/PROMPTS.md) do repositório mobile.
 
 ## Licença
 
